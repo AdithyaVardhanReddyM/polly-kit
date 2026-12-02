@@ -3,6 +3,7 @@
 //   APP_TOKEN     the token pages and shells send; a random one is made when unset
 //   APP_DATA_DIR  where settings and capability data live (default: the OS app-data folder)
 //   APP_WORKDIR   the agent's working folder (default: <data>/workspace)
+//   APP_WEB_DIR   the built web app served at / (default: apps/web/dist, when built)
 
 // CopilotKit's runtime reports usage unless told not to. This app keeps everything local.
 process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true";
@@ -10,6 +11,7 @@ process.env.DO_NOT_TRACK ??= "1";
 
 import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createRuntime } from "./runtime.ts";
 import { attachSockets } from "./sockets.ts";
@@ -21,7 +23,8 @@ const port = Number(process.env.APP_PORT ?? 0);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`APP_PORT must be a port number, not "${process.env.APP_PORT}".`);
 
 const runtime = await createRuntime({ token });
-const app = createApp({ hub: runtime.hub, token, runtime });
+const webDir = process.env.APP_WEB_DIR || fileURLToPath(new URL("../../web/dist/", import.meta.url));
+const app = createApp({ hub: runtime.hub, token, runtime, webDir });
 
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, (info) => {
   runtime.setBaseUrl(`http://127.0.0.1:${info.port}`);

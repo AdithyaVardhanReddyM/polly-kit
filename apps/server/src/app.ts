@@ -3,6 +3,9 @@
 // so tests can call it without a socket.
 
 import { timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { itemsToMessages } from "@polly-kit/agui";
 import { Hono, type Context } from "hono";
 import { copilotApp } from "./copilot.ts";
@@ -28,7 +31,8 @@ const failure = (c: Context, e: unknown) => {
   return c.json({ error: message }, e instanceof SettingsError ? 400 : 409);
 };
 
-export function createApp({ hub, token, runtime }: { hub: Hub; token: string; runtime?: RuntimeParts }) {
+/** `webDir`: the built web app (apps/web/dist) served at "/", for the desktop shells. */
+export function createApp({ hub, token, runtime, webDir }: { hub: Hub; token: string; runtime?: RuntimeParts; webDir?: string }) {
   const app = new Hono();
 
   app.get("/api/health", (c) => c.json({ ok: true }));
@@ -38,12 +42,19 @@ export function createApp({ hub, token, runtime }: { hub: Hub; token: string; ru
     app.on(["GET", "POST"], ["/api/tools", "/api/tools/*"], async (c) => (await runtime.tools.handle(c.req.raw)) ?? c.json({ error: "Not found." }, 404));
   }
 
+  // A page from another site must not drive the app, even through the dev proxy that adds the token.
+  const foreign = (req: Request) => {
+    const origin = req.headers.get("origin");
+    return !!origin && !localOrigin(origin);
+  };
   app.use("/api/*", async (c, next) => {
+    if (foreign(c.req.raw)) return c.json({ error: "Requests from other sites are refused." }, 403);
     if (c.req.method === "OPTIONS") return next(); // CORS preflight carries no token
     if (!tokenOk(c.req.raw, token)) return c.json({ error: "Missing or wrong token." }, 401);
     await next();
   });
   app.use("/cap/*", async (c, next) => {
+    if (foreign(c.req.raw)) return c.json({ error: "Requests from other sites are refused." }, 403);
     if (!tokenOk(c.req.raw, token)) return c.json({ error: "Missing or wrong token." }, 401);
     await next();
   });
@@ -126,6 +137,11 @@ export function createApp({ hub, token, runtime }: { hub: Hub; token: string; ru
   }
 
   app.route("/", copilotApp(hub, (origin) => (localOrigin(origin) ? origin : null)));
+  if (webDir && existsSync(join(webDir, "index.html"))) {
+    // The page's own files are public; every call it makes carries the token.
+    app.get("/*", serveStatic({ root: webDir }));
+    app.get("/*", (c, next) => (c.req.path.startsWith("/api/") || c.req.path.startsWith("/cap/") ? next() : serveStatic({ path: join(webDir, "index.html") })(c, next)));
+  }
   app.notFound((c) => c.json({ error: "Not found." }, 404));
   return app;
 }

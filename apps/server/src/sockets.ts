@@ -6,7 +6,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import type { CapabilitySocket } from "@polly-kit/capability-kit";
 import { WebSocketServer, type WebSocket } from "ws";
-import { tokenOk } from "./app.ts";
+import { localOrigin, tokenOk } from "./app.ts";
 import type { CapabilityHost } from "./capabilities.ts";
 import type { Hub } from "./hub.ts";
 
@@ -56,6 +56,8 @@ export function attachSockets(server: Server, { hub, host, token }: { hub: Hub; 
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const request = asRequest(req);
     const path = new URL(request.url).pathname;
+    const origin = request.headers.get("origin");
+    if (origin && !localOrigin(origin)) return refuse(socket, 403, "Forbidden");
     if (!tokenOk(request, token)) return refuse(socket, 401, "Unauthorized");
     if (path === "/api/events") {
       return wss.handleUpgrade(req, socket, head, (ws) => {

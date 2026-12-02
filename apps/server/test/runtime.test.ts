@@ -138,6 +138,11 @@ describe("server on the fake agent", () => {
     ws.close();
   }, 30_000);
 
+  it("refuses a page from another site, even with the token", async () => {
+    const res = await fetch(`${base}/api/conversations`, { headers: { ...auth, Origin: "https://example.com" } });
+    expect(res.status).toBe(403);
+  });
+
   it("refuses the tool routes without the session tool token", async () => {
     const res = await fetch(`${base}/api/tools/notes_add`, { method: "POST", headers: auth, body: JSON.stringify({ input: { text: "x" } }) });
     expect(res.status).toBe(401);
