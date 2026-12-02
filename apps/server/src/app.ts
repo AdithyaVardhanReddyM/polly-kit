@@ -1,33 +1,57 @@
-// The HTTP app: health, conversations, approvals and the CopilotKit runtime, behind the
-// per-launch token. Built separately from main.ts so tests can call it without a socket.
+// The HTTP app: health, conversations, approvals, harnesses, settings, app tools, capability
+// routes and the CopilotKit runtime, behind the per-launch token. Built separately from main.ts
+// so tests can call it without a socket.
 
 import { timingSafeEqual } from "node:crypto";
 import { itemsToMessages } from "@polly-kit/agui";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { copilotApp } from "./copilot.ts";
 import { BusyError, type Hub } from "./hub.ts";
+import { SettingsError, type Runtime, type SettingsPatch } from "./runtime.ts";
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** Only pages served from this machine may call the API from a browser. */
 export const localOrigin = (origin: string | undefined): boolean => !!origin && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
 
-export function createApp({ hub, token }: { hub: Hub; token: string }) {
+/** The token from `Authorization: Bearer` or `?token=`. */
+export function tokenOk(req: Request, token: string): boolean {
+  const header = req.headers.get("authorization") ?? "";
+  const given = header.startsWith("Bearer ") ? header.slice(7) : (new URL(req.url).searchParams.get("token") ?? "");
+  return same(given, token);
+}
+
+export type RuntimeParts = Pick<Runtime, "harnesses" | "settingsView" | "updateSettings" | "setOption" | "tools" | "host">;
+
+const failure = (c: Context, e: unknown) => {
+  const message = e instanceof Error ? e.message : String(e);
+  return c.json({ error: message }, e instanceof SettingsError ? 400 : 409);
+};
+
+export function createApp({ hub, token, runtime }: { hub: Hub; token: string; runtime?: RuntimeParts }) {
   const app = new Hono();
 
   app.get("/api/health", (c) => c.json({ ok: true }));
 
+  // The app MCP server calls these with its own per-session tool token, not APP_TOKEN.
+  if (runtime) {
+    app.on(["GET", "POST"], ["/api/tools", "/api/tools/*"], async (c) => (await runtime.tools.handle(c.req.raw)) ?? c.json({ error: "Not found." }, 404));
+  }
+
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "OPTIONS") return next(); // CORS preflight carries no token
-    const header = c.req.header("authorization") ?? "";
-    const given = header.startsWith("Bearer ") ? header.slice(7) : (c.req.query("token") ?? "");
-    if (!same(given, token)) return c.json({ error: "Missing or wrong token." }, 401);
+    if (!tokenOk(c.req.raw, token)) return c.json({ error: "Missing or wrong token." }, 401);
+    await next();
+  });
+  app.use("/cap/*", async (c, next) => {
+    if (!tokenOk(c.req.raw, token)) return c.json({ error: "Missing or wrong token." }, 401);
     await next();
   });
 
   app.get("/api/conversations", (c) => c.json(hub.list()));
   app.post("/api/conversations", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { harness?: unknown; title?: unknown };
+    if (typeof body.harness === "string" && runtime && !runtime.harnesses().some((h) => h.id === body.harness)) return c.json({ error: "There is no such agent." }, 400);
     const conversation = hub.create({
       ...(typeof body.title === "string" ? { title: body.title.slice(0, 200) } : {}),
       ...(typeof body.harness === "string" ? { harness: body.harness } : {}),
@@ -60,6 +84,46 @@ export function createApp({ hub, token }: { hub: Hub; token: string }) {
     if (typeof body.decision !== "string") return c.json({ error: "Send a decision." }, 400);
     return hub.answer(c.req.param("id"), body.decision) ? c.json({ ok: true }) : c.json({ error: "That question is no longer waiting." }, 404);
   });
+
+  if (runtime) {
+    app.get("/api/harnesses", (c) => c.json(runtime.harnesses()));
+    app.get("/api/settings", (c) => c.json(runtime.settingsView()));
+    app.put("/api/settings", async (c) => {
+      const body = (await c.req.json().catch(() => null)) as SettingsPatch | null;
+      if (!body || typeof body !== "object") return c.json({ error: "Send the settings to change." }, 400);
+      const strings = (o: unknown) => o === undefined || (typeof o === "object" && o !== null && Object.values(o).every((v) => v === null || typeof v === "string"));
+      if (!strings(body.keys) || !strings(body.providers)) return c.json({ error: "Keys and providers must be text." }, 400);
+      for (const f of ["harness", "model", "effort"] as const) if (body[f] !== undefined && body[f] !== null && typeof body[f] !== "string") return c.json({ error: `${f} must be text.` }, 400);
+      try {
+        return c.json(await runtime.updateSettings({ harness: body.harness, model: body.model, effort: body.effort, keys: body.keys, providers: body.providers }));
+      } catch (e) {
+        return failure(c, e);
+      }
+    });
+    app.put("/api/conversations/:id/options/:optionId", async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { value?: unknown };
+      if (typeof body.value !== "string") return c.json({ error: "Send a value." }, 400);
+      if (!hub.has(c.req.param("id"))) return c.json({ error: "No such conversation." }, 404);
+      try {
+        return c.json(await runtime.setOption(c.req.param("id"), c.req.param("optionId"), body.value));
+      } catch (e) {
+        return failure(c, e);
+      }
+    });
+
+    // Capability routes: /cap/<id><path>, exact paths as the capability registered them.
+    app.on(["GET", "POST"], "/cap/:id/*", async (c) => {
+      const id = c.req.param("id");
+      const path = new URL(c.req.url).pathname.slice(`/cap/${id}`.length) || "/";
+      const handler = runtime.host.route(c.req.method, id, path);
+      if (!handler) return c.json({ error: "Not found." }, 404);
+      try {
+        return await handler(c.req.raw);
+      } catch {
+        return c.json({ error: "Something went wrong. Try again." }, 500);
+      }
+    });
+  }
 
   app.route("/", copilotApp(hub, (origin) => (localOrigin(origin) ? origin : null)));
   app.notFound((c) => c.json({ error: "Not found." }, 404));
