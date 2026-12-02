@@ -1,0 +1,15 @@
+{
+  "name": "panel: Phone on its stand-in",
+  "description": "The Phone tab opens its side panel on the stand-in provider, with no console errors.",
+  "tags": ["panel", "capability", "phone"],
+  "needs": { "capability": "phone" },
+  "stack": { "parts": ["server", "web"] },
+  "steps": [
+    { "tool": "agent_send", "args": { "text": "hello", "timeoutMs": 30000 }, "save": "sent", "expect": { "path": "ended", "equals": true } },
+    { "tool": "page_open", "args": { "route": "chat/${sent.conversationId}" }, "save": "pg", "expect": { "path": "consoleErrors", "equals": [] } },
+    { "tool": "do", "args": { "page": "${pg.id}", "steps": [{ "click": "role=tab[name=\"Phone\"]" }, { "wait": 300 }] } },
+    { "tool": "state", "args": { "page": "${pg.id}" }, "expect": { "path": "panel", "equals": "phone" } },
+    { "tool": "screenshot", "args": { "page": "${pg.id}", "name": "panel-phone", "selector": "[aria-label=\"Side panel\"]" } },
+    { "tool": "logs", "args": { "source": "page", "level": "error", "since": "${started}" }, "expect": { "path": "count", "equals": 0 } }
+  ]
+}

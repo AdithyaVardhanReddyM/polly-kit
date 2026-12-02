@@ -1,0 +1,21 @@
+{
+  "name": "approval: allow a write",
+  "description": "The fake agent asks before writing a file; allowing it lets the turn finish with the write.",
+  "tags": ["agent", "approvals"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    {
+      "tool": "agent_send",
+      "args": { "text": "write notes.md", "timeoutMs": 30000 },
+      "save": "sent",
+      "expect": [{ "path": "waitingOn", "equals": "approval" }, { "path": "approvals.0.status", "equals": "waiting" }]
+    },
+    { "tool": "approvals_list", "expect": { "path": "approvals.0.id", "equals": "${sent.approvals.0.id}" } },
+    {
+      "tool": "approval_answer",
+      "args": { "id": "${sent.approvals.0.id}", "decision": "allow", "timeoutMs": 30000 },
+      "expect": [{ "path": "ended", "equals": true }, { "path": "reply", "matches": "Wrote notes.md" }]
+    },
+    { "tool": "approvals_list", "expect": { "path": "count", "equals": 0 } }
+  ]
+}
