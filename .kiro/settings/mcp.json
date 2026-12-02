@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "acp": {
+      "command": "bash",
+      "args": ["powers/acp-app-kit/mcp/start.sh"],
+      "timeout": 120000
+    },
+    "app-dev": {
+      "command": "pnpm",
+      "args": ["--dir", "tools/dev-mcp", "start"],
+      "env": { "APP_REPO_ROOT": "." },
+      "timeout": 120000
+    }
+  }
+}
