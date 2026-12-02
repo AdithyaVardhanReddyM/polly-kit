@@ -1,0 +1,127 @@
+{
+ "note": "Each case builds a stub tree and walks it with the caps (300 elements, depth 12 below the root, 200 characters a value, 20480 bytes of label plus value, 400 ms). The root is depth 0 and counts as an element. Kinds: wide = the root with `n` leaf children; deep = a chain `n` levels below the root; longValue = the root with one child whose value is `length` characters; bulk = the root with `n` children each with a `length`-character value; slow = `n` leaf children where reading each node takes `msPerNode` ms on a fake clock; secure = one secure text field holding `secret`.",
+ "cases": [
+  {
+   "name": "a flat tree of 500 stops at 300 elements",
+   "tree": {
+    "kind": "wide",
+    "n": 500
+   },
+   "expect": {
+    "elements": 300,
+    "maxDepth": 1,
+    "maxValueLength": 0,
+    "truncated": true
+   }
+  },
+  {
+   "name": "a flat tree of 299 keeps every element",
+   "tree": {
+    "kind": "wide",
+    "n": 299
+   },
+   "expect": {
+    "elements": 300,
+    "maxDepth": 1,
+    "maxValueLength": 0,
+    "truncated": false
+   }
+  },
+  {
+   "name": "a chain 40 deep stops at depth 12",
+   "tree": {
+    "kind": "deep",
+    "n": 40
+   },
+   "expect": {
+    "elements": 13,
+    "maxDepth": 12,
+    "maxValueLength": 0,
+    "truncated": true
+   }
+  },
+  {
+   "name": "a chain exactly 12 deep is whole",
+   "tree": {
+    "kind": "deep",
+    "n": 12
+   },
+   "expect": {
+    "elements": 13,
+    "maxDepth": 12,
+    "maxValueLength": 0,
+    "truncated": false
+   }
+  },
+  {
+   "name": "a 5000 character value is cut to 200",
+   "tree": {
+    "kind": "longValue",
+    "length": 5000
+   },
+   "expect": {
+    "elements": 2,
+    "maxDepth": 1,
+    "maxValueLength": 200,
+    "truncated": false
+   }
+  },
+  {
+   "name": "200 characters a value stops at 20 KB of text",
+   "tree": {
+    "kind": "bulk",
+    "n": 299,
+    "length": 200
+   },
+   "expect": {
+    "elements": 103,
+    "maxDepth": 1,
+    "maxValueLength": 200,
+    "bytesAtMost": 20480,
+    "truncated": true
+   }
+  },
+  {
+   "name": "a slow tree stops at 400 ms",
+   "tree": {
+    "kind": "slow",
+    "n": 1000,
+    "msPerNode": 5
+   },
+   "expect": {
+    "elements": 80,
+    "maxDepth": 1,
+    "maxValueLength": 0,
+    "truncated": true
+   }
+  },
+  {
+   "name": "a fast tree is not cut by the clock",
+   "tree": {
+    "kind": "slow",
+    "n": 100,
+    "msPerNode": 1
+   },
+   "expect": {
+    "elements": 101,
+    "maxDepth": 1,
+    "maxValueLength": 0,
+    "truncated": false
+   }
+  },
+  {
+   "name": "a secure field keeps no value",
+   "tree": {
+    "kind": "secure",
+    "secret": "hunter2-correct-horse"
+   },
+   "expect": {
+    "elements": 2,
+    "maxDepth": 1,
+    "maxValueLength": 0,
+    "truncated": false,
+    "valueAbsent": "hunter2-correct-horse"
+   }
+  }
+ ]
+}

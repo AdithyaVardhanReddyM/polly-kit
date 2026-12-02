@@ -1,0 +1,12 @@
+{
+ "note": "NotchGeometry cases. Frames are [x, y, w, h] in AppKit points (origin bottom left, y up). auxLeft and auxRight are the widths of the two top areas beside the notch, null when macOS reports none.",
+ "cases": [
+  { "name": "a notch is the gap between the top areas", "screen": [0, 0, 1512, 982], "safeAreaTop": 32, "auxLeft": 663.5, "auxRight": 663.5, "expect": { "hasNotch": true, "frame": [663.5, 950, 185, 32] } },
+  { "name": "a notch need not be centred", "screen": [0, 0, 1512, 982], "safeAreaTop": 38, "auxLeft": 600, "auxRight": 700, "expect": { "hasNotch": true, "frame": [600, 944, 212, 38] } },
+  { "name": "no notch gives a centred pill flush with the top", "screen": [0, 0, 1512, 982], "safeAreaTop": 0, "auxLeft": null, "auxRight": null, "expect": { "hasNotch": false, "frame": [663.5, 950, 185, 32] } },
+  { "name": "a second display keeps its own origin", "screen": [1512, -200, 2560, 1440], "safeAreaTop": 0, "auxLeft": null, "auxRight": null, "expect": { "hasNotch": false, "frame": [2699.5, 1208, 185, 32] } },
+  { "name": "top areas filling the width leave no notch", "screen": [0, 0, 1512, 982], "safeAreaTop": 32, "auxLeft": 800, "auxRight": 800, "expect": { "hasNotch": false, "frame": [663.5, 950, 185, 32] } },
+  { "name": "a safe area with no top areas is no notch", "screen": [0, 0, 1512, 982], "safeAreaTop": 32, "auxLeft": null, "auxRight": null, "expect": { "hasNotch": false, "frame": [663.5, 950, 185, 32] } },
+  { "name": "a negative width is no notch", "screen": [0, 0, 1512, 982], "safeAreaTop": 32, "auxLeft": -5, "auxRight": 100, "expect": { "hasNotch": false, "frame": [663.5, 950, 185, 32] } }
+ ]
+}

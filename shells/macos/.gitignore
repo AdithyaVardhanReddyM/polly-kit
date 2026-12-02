@@ -1,0 +1,4 @@
+*.xcodeproj
+build/
+KitCore/.build/
+KitCore/.swiftpm/
