@@ -1,0 +1,52 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check: related tests",
+      "description": "On a saved .ts/.tsx file in a workspace package: vitest related --run for that file.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs check-tests \"{{filePath}}\""
+      },
+      "timeout": 180,
+      "enabled": false
+    },
+    {
+      "name": "Check: repo rules",
+      "description": "On a saved .ts/.tsx/.css file (added lines only): status dots and pulse animations, hex colours in UI outside apps/web/src/theme/tokens.css, and a provider SDK imported outside its capabilities/<id>/src/<provider>.ts file.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.(ts|tsx|css)$",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs check-rules \"{{filePath}}\""
+      },
+      "timeout": 20,
+      "enabled": false
+    },
+    {
+      "name": "Test log",
+      "description": "Notes each test or typecheck command and the packages it covers, so the finish check knows what was really run.",
+      "trigger": "PostToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs after-shell"
+      },
+      "timeout": 5,
+      "enabled": false
+    },
+    {
+      "name": "Finish check",
+      "description": "When the agent stops: typechecks the packages changed this session (once per new change set) and lists changed packages with no test run since their last change.",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs finish-check"
+      },
+      "timeout": 120,
+      "enabled": false
+    }
+  ]
+}

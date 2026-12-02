@@ -1,0 +1,53 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Guard: shell",
+      "description": "Blocks git push, history rewrites (reset --hard, rebase, commit --amend, filter-branch/filter-repo), git clean, sudo, rm -rf on / or home, package and desktop publishes, gh repo create, gh release, vercel and other deploys, and shell writes to .env files (.env.example is fine).",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-shell"
+      },
+      "timeout": 10,
+      "enabled": true
+    },
+    {
+      "name": "Guard: secrets and build output",
+      "description": "Blocks writes to .env and .env.* (not .env.example), the app-data settings file, dist, src-tauri/target and the generated .xcodeproj, and any write whose content looks like a key (AIza..., sk-..., ElevenLabs, a Twilio SID with a token, e2b_..., bb_..., a private key) outside test fixtures.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-secrets"
+      },
+      "timeout": 10,
+      "enabled": true
+    },
+    {
+      "name": "Guard: stand-ins on (stack_up)",
+      "description": "Blocks app-dev stack_up with stand-ins turned off (standins.off) unless APP_ALLOW_REAL=1 is set by the owner.",
+      "trigger": "PreToolUse",
+      "matcher": "@app-dev/stack_up",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
+      },
+      "timeout": 10,
+      "enabled": true
+    },
+    {
+      "name": "Guard: stand-ins on (scenario_run)",
+      "description": "Blocks app-dev scenario_run with stand-ins turned off unless APP_ALLOW_REAL=1 is set by the owner.",
+      "trigger": "PreToolUse",
+      "matcher": "@app-dev/scenario_run",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
+      },
+      "timeout": 10,
+      "enabled": true
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "name": "harness-matrix",
+  "description": "Runs the app's scenarios against the fake agent and, only if the user said yes at launch, against each installed and signed-in harness. Inventory first (handshake only, no prompt, no spend), then up to 3 tries of run scenarios -> fix -> independent gate (status.json) -> fresh-context review (review.json). Works in a worktree and leaves a branch; never merges.",
+  "inputs": {
+    "harnesses": "string",
+    "real": "string"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "setup",
+      "agent": "builder",
+      "effortLevel": "low",
+      "captureOutput": true,
+      "prompt": "You are the setup step for a harness-matrix run. Do ONLY this, nothing else.\n\nHarness filter (may be empty): {{harnesses}}. Real turns: {{real}}. SLUG = `matrix`.\n\n1. REPO: the current workspace root (absolute path).\n2. Record the base: `git -C REPO rev-parse HEAD` (BASE_SHA) and `git -C REPO branch --show-current` (BASE_BRANCH, may be empty).\n3. TS = `date +%Y%m%d-%H%M%S`. SLUG as described above (kebab-case, at most 4 words).\n4. Make sure `.worktrees/` and `.agents/` are ignored: they are in the repo's .gitignore; if not, append the missing lines to REPO/.git/info/exclude (never edit .gitignore here).\n5. Create the worktree off the base without touching REPO's own checkout: `git -C REPO worktree add -b harness-matrix/SLUG-TS REPO/.worktrees/harness-matrix-SLUG-TS BASE_SHA`.\n6. Install dependencies in the worktree: `pnpm install --frozen-lockfile` in WORKTREE.\n7. Create the run dir REPO/.agents/harness-matrix/TS/ with `mkdir -p` and write run.json in it: { \"repo\", \"base_sha\", \"base_branch\", \"worktree\", \"branch\", \"ts\", \"harness_filter\": \"{{harnesses}}\", \"real\": \"{{real}}\" }.\n\nYour ENTIRE final response MUST be exactly the run dir absolute path and NOTHING else: no prose, no quotes, no backticks, no trailing slash. Later steps consume this exact string."
+    },
+    {
+      "type": "step",
+      "id": "inventory",
+      "agent": "builder",
+      "effortLevel": "medium",
+      "artifacts": {
+        "inventory": "{{setup.output}}/inventory.json"
+      },
+      "prompt": "You take the harness inventory. No model calls. Do not change application code.\n\nRun dir: {{setup.output}}. Read run.json for REPO, WORKTREE and the harness filter.\nRead REPO/.kiro/steering/harnesses.md and dev-mcp.md first.\n\n1. app-dev `harness_check` (default: installed harnesses). It runs initialize and session/new only; do NOT send a prompt. If the filter is non-empty (comma-separated), keep only those and note any not installed. Always include `fake`.\n2. Per harness record: installed, handshake ok or failed, protocol version, sign-in methods and whether it reads as signed in, modes and options, the error if any.\n3. Write {{setup.output}}/inventory.json: { \"harnesses\": [{ \"id\", \"installed\", \"signedIn\", \"handshake\": \"ok\" | \"failed\", \"error\" }], \"notInstalled\": [...], \"filteredOut\": [...] }.\n\nA failed handshake is a finding, not a step failure. stack_down anything you started."
+    },
+    {
+      "type": "step",
+      "id": "gate-setup",
+      "agent": "ship",
+      "effortLevel": "low",
+      "artifacts": {
+        "gate_procedure": "{{setup.output}}/gate-procedure.md"
+      },
+      "prompt": "Save the procedure below, verbatim from GATE PROCEDURE to END GATE PROCEDURE, as {{setup.output}}/gate-procedure.md so every gate run in this workflow is identical. Do nothing else.\n\nGATE PROCEDURE\nRun dir: {{setup.output}}. Read run.json for REPO and WORKTREE. Try number N = number of lines in {{setup.output}}/history.jsonl (0 if the file does not exist).\n1. Clean tree: `git -C WORKTREE status --porcelain` must be empty, else FAIL with reason \"uncommitted changes\" and go to the last step.\n2. In WORKTREE: `pnpm typecheck` and `pnpm test` (vitest; vitest.setup.ts forces APP_STANDINS=all). Record pass or fail and the failing lines.\n3. Matrix: read {{setup.output}}/matrix.json (written by the run step). Every scenario on `fake` must pass; a failing case tagged `unsure` is listed, not counted. Real-harness cases count only when run.json real is \"yes\"; a real harness that is signed out is \"not run\", not a failure.\n4. Each completed turn left a transcript in the run's data folder; a missing transcript is a FAIL for that case.\nLast. Write {{setup.output}}/status.json (overwrite): { \"try\": N, \"verdict\": \"PASS\" | \"FAIL\", \"reasons\": [...], \"checks\": [{ \"name\", \"result\": \"pass\" | \"fail\" | \"not run\", \"detail\" }] }. PASS only when every check passed or was legitimately not run with a reason. Append one line to {{setup.output}}/history.jsonl: { \"try\": N, \"verdict\", \"reasons\" }. Stop every process this procedure started. Always write status.json, even after a crash (verdict FAIL with what happened). Report honestly; do not fix anything.\nEND GATE PROCEDURE"
+    },
+    {
+      "type": "repeat",
+      "id": "try-loop",
+      "maxIterations": 3,
+      "onMaxIterations": "pause",
+      "stopCondition": {
+        "fileCheck": {
+          "path": "{{setup.output}}/review.json",
+          "jsonPath": "verdict",
+          "value": "APPROVED"
+        }
+      },
+      "steps": [
+        {
+          "type": "step",
+          "id": "run",
+          "agent": "builder",
+          "effortLevel": "medium",
+          "artifacts": {
+            "matrix": "{{setup.output}}/matrix.json"
+          },
+          "prompt": "You run the scenario matrix. Do not change code, tests or scenarios.\n\nRun dir: {{setup.output}}. Read run.json and {{artifacts.inventory}}; work in WORKTREE.\n\n1. app-dev `scenario_list`, then `scenario_run` for every scenario in WORKTREE/tools/dev-mcp/scenarios/ on the `fake` harness, with stand-ins on (never pass standins.off).\n2. Real harnesses: ONLY if run.json real is exactly \"yes\" (the user's answer at launch). Then, for each harness in the inventory that is installed, handshake ok and signed in, run the same scenarios with that harness. These turns use the user's own account. If real is anything else, mark every real harness \"not run (real turns not approved)\".\n3. For each failed case, read the wire with app-dev `acp_log` and the server log and write a one-paragraph diagnosis with file paths.\n4. Write {{setup.output}}/matrix.json: { \"cases\": [{ \"scenario\", \"harness\", \"result\": \"pass\" | \"fail\" | \"not run\", \"step\", \"words\", \"diagnosis\" }] } and a readable {{setup.output}}/matrix.md. stack_down at the end."
+        },
+        {
+          "type": "step",
+          "id": "fix",
+          "agent": "builder",
+          "effortLevel": "xhigh",
+          "prompt": "You fix what the matrix found. Run dir: {{setup.output}}. Read run.json; work ONLY in WORKTREE on its branch.\n\nInputs: {{artifacts.matrix}}, and if they exist, {{setup.output}}/status.json and {{setup.output}}/review.json (with review.md) when REJECTED.\n\nIf every non-unsure fake case passed, status.json is PASS or absent, and there is no REJECTED review: append \"try <n>: nothing to fix\" to {{setup.output}}/tries.md and finish.\n\nOtherwise, for each failed case and BLOCKING finding: find the root cause in packages/acp, packages/agui, packages/app-tools or apps/server using the diagnosis and the wire; fix it following REPO/.kiro/steering/harnesses.md; add or extend a vitest test against the fake agent. Change a scenario ONLY when its expectation contradicts the documented contract, and list it in tries.md with the source. Never loosen an expectation to make it pass. Commit.\n\nRules for every step: stand-ins only (never turn one off, never set APP_ALLOW_REAL), no real API call, phone call, sandbox, browser session or paid request, no key anywhere, never write .env files. Commit on the worktree branch with plain messages and no tool attribution. Never push, merge, rebase or touch REPO's own checkout.\n\nAppend to {{setup.output}}/tries.md: the try number, each failure with root cause and fix, and scenario changes with their justification."
+        },
+        {
+          "type": "step",
+          "id": "gate",
+          "agent": "ship",
+          "effortLevel": "medium",
+          "prompt": "You are the gate. Do not change code, tests or docs. Read {{artifacts.gate_procedure}} and follow it exactly for the run dir {{setup.output}}. It writes {{setup.output}}/status.json and appends to history.jsonl."
+        },
+        {
+          "type": "step",
+          "id": "review",
+          "agent": "ship",
+          "effortLevel": "high",
+          "prompt": "You review this harness-matrix try with fresh context. Run dir: {{setup.output}}; REPO, WORKTREE, BASE_SHA and branch are in run.json.\n\nRead {{setup.output}}/status.json first. If its verdict is not PASS: write {{setup.output}}/review.json as { \"verdict\": \"GATE_FAILED\", \"try\": <status.try>, \"findings\": [] } and stop.\n\nOtherwise review the branch diff `git -C WORKTREE diff BASE_SHA..HEAD` against {{artifacts.matrix}} and REPO/.kiro/steering/harnesses.md, app-tools.md and testing.md. Do not read tries.md or rely on commit messages to judge correctness; judge the code, the tests.\n\nCheck: every fix addresses a root cause; no scenario expectation was loosened without a contract source; every fixed bug is covered by a test or scenario; harnessEnv still strips every app and capability secret; no fs or terminal capability; identity from env, never from tool arguments; no secret or key-shaped string in the diff; no .env file; UI uses only --pk-* tokens with no status dots or pulsing; provider SDKs only in capabilities/<id>/src/<provider>.ts; no unrelated changes.\n\nWrite {{setup.output}}/review.md with numbered findings (BLOCKING or MINOR, file and line, what is wrong, a concrete fix) and {{setup.output}}/review.json as { \"verdict\": \"APPROVED\" | \"REJECTED\", \"try\": <n>, \"findings\": [{ \"severity\", \"file\", \"issue\", \"fix\" }] }. APPROVED only with zero BLOCKING findings."
+        }
+      ]
+    },
+    {
+      "type": "step",
+      "id": "report",
+      "agent": "builder",
+      "effortLevel": "low",
+      "prompt": "You write the final report for a harness-matrix run and clean up. Do not change code.\n\nRead every file in {{setup.output}} (run.json, status.json, review.json if present, history.jsonl, tries.md and the step files).\n\nWrite {{setup.output}}/report.md in plain language:\n- Harnesses: a table of each harness with installed, handshake, signed in.\n- Real turns: run or not (and why).\n- Matrix: case by harness with pass, fail or not run, first try versus final try.\n- Fixes: each bug, its root cause, the fix and the test or scenario that now covers it.\n- Open items: failing cases, unsure cases that need a person to decide, remaining review findings.\n- The branch name and `git -C REPO log --oneline BASE_SHA..BRANCH`.\n- What was NOT verified: real providers and real harness turns (stand-ins only unless stated), the desktop and macOS shells.\n\nCleanup:\n1. Stop any process this run started that still runs (app-dev `stack_down`).\n2. If the worktree is clean, `git -C REPO worktree remove WORKTREE` and keep the branch. If it is dirty, leave it and say so.\n3. Do not merge, rebase, push, or touch REPO's checkout.\n\nYour final response: the outcome in one sentence, the branch name, and the report path."
+    }
+  ]
+}
