@@ -1,30 +1,9 @@
 import type { CSSProperties } from "react";
 import type { Call } from "../src/service.ts";
 
-// Local copies of the contract shapes (docs/contracts.md); `@polly-kit/acp` has no package yet.
-export interface CapApi {
-  base: string; // "/cap/phone"
-  fetch(path: string, init?: RequestInit): Promise<Response>;
-  ws(path: string): WebSocket;
-}
+import type { CapApi } from "@polly-kit/capability-kit";
 
-export interface ApprovalLike {
-  id: string;
-  title: string;
-  detail?: string;
-  card?: string;
-  data?: unknown;
-  status: "waiting" | "allowed" | "denied" | "cancelled";
-}
-
-export interface StepLike {
-  id: string;
-  tool?: string;
-  title: string;
-  status: "pending" | "running" | "done" | "failed";
-  input?: unknown;
-  output?: string;
-}
+export type { CapApi };
 
 export async function send<T>(api: CapApi, path: string, body?: unknown): Promise<T> {
   const res = await api.fetch(path, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

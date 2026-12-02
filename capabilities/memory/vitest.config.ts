@@ -1,6 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineProject, mergeConfig } from "vitest/config";
+import shared from "../../vitest.shared.ts";
 
-// Project configs do not inherit the root setup, so load it here: stand-ins forced, real keys refused.
-export default defineConfig({
-  test: { name: "cap-memory", setupFiles: [new URL("../../vitest.setup.ts", import.meta.url).pathname] },
-});
+export default mergeConfig(shared, defineProject({ test: { name: "cap-memory" } }));

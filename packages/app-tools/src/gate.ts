@@ -55,7 +55,7 @@ export class Gate {
 
     let risk: Risk;
     try {
-      risk = typeof tool.risk === "function" ? tool.risk(parsed.data) : tool.risk;
+      risk = typeof tool.risk === "function" ? tool.risk(parsed.data, { conversationId: call.conversationId }) : tool.risk;
     } catch (err) {
       return fail(plainError(err));
     }

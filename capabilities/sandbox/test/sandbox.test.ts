@@ -61,6 +61,23 @@ describe("adapter", () => {
   });
 });
 
+describe("routes", () => {
+  it("removes a conversation's sandbox when the conversation is deleted", async () => {
+    const a = createStandin("install-r");
+    await a.run("c1", "pwd");
+    let removed: ((id: string) => void) | undefined;
+    const noop = async () => {};
+    cap.routes!({ get: () => {}, post: () => {}, ws: () => {} }, a, {
+      sendToAgent: noop, status: async () => "", answer: noop, cancel: noop,
+      onConversationRemoved: (cb) => ((removed = cb), () => {}),
+    });
+    expect(a.active("c1")).toBe(true);
+    removed!("c1");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(a.active("c1")).toBe(false);
+  });
+});
+
 describe("tools", () => {
   it("wraps sandbox output as data and answers errors in words", async () => {
     const a = createStandin("i");

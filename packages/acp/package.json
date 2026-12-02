@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./items": "./src/items.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -12,6 +13,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "tsx": "4.23.15"
   },
   "devDependencies": {

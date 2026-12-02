@@ -13,7 +13,7 @@ The voice model only talks. Real work always goes to the harness through `tell_a
 
 | File | Does |
 | --- | --- |
-| `capability.ts` | manifest, `setVoiceBridge()`, routes `GET /cap/voice/info` and `WS /cap/voice/live?conversationId=` |
+| `capability.ts` | manifest, routes (the server's services are the bridge), `GET /cap/voice/info` and `WS /cap/voice/live?conversationId=` |
 | `src/adapter.ts` | `VoiceAdapter`, `VoiceSession`, `VoiceBridge`, the four voice tools and the voice instructions |
 | `src/session.ts` | one page socket to one provider session: control frames, push-to-talk, tap padding, tool calls to the bridge |
 | `src/standin.ts` | scripted stand-in |

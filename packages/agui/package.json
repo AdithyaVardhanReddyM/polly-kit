@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ag-ui/core": "1.0.5",
+    "@polly-kit/acp": "workspace:*",
     "zod": "3.25.76"
   },
   "devDependencies": {

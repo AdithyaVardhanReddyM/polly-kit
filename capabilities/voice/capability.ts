@@ -1,28 +1,16 @@
 import { defineCapability, type CapabilityRouter } from "@polly-kit/capability-kit";
-import type { VoiceAdapter, VoiceBridge } from "./src/adapter.ts";
+import type { VoiceBridge } from "./src/adapter.ts";
+import type { VoiceAdapter } from "./src/adapter.ts";
 import { runVoiceLive } from "./src/session.ts";
 import { createStandin } from "./src/standin.ts";
 
 export type { VoiceAdapter, VoiceBridge, VoiceSession, ConnectOptions } from "./src/adapter.ts";
 export type { ServerFrame, VoiceState } from "./src/session.ts";
 
-// The server sets this once at start (see VoiceBridge). Until then every call says no agent is connected.
-const NO_BRIDGE: VoiceBridge = {
-  sendToAgent: () => Promise.reject(new Error("no bridge")),
-  status: () => Promise.resolve("No agent is connected."),
-  answer: () => Promise.reject(new Error("no bridge")),
-  cancel: () => Promise.reject(new Error("no bridge")),
-};
-let bridge: VoiceBridge = NO_BRIDGE;
-
-/** Called by the server before it mounts routes: how the voice reaches the conversation's harness. */
-export function setVoiceBridge(b: VoiceBridge | null): void {
-  bridge = b ?? NO_BRIDGE;
-}
-
 const CONVERSATION_ID = /^[\w.:-]{1,200}$/;
 
-export function voiceRoutes(router: CapabilityRouter, adapter: VoiceAdapter): void {
+/** The server's services are the bridge from the voice to the conversation's harness. */
+export function voiceRoutes(router: CapabilityRouter, adapter: VoiceAdapter, bridge: VoiceBridge): void {
   // Which provider runs, for the Settings section. Never a key.
   router.get("/info", () => Response.json({ provider: adapter.provider, model: adapter.model }));
 

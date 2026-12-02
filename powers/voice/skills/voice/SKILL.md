@@ -25,20 +25,13 @@ Limits at the socket: JSON frames over 4096 characters and binary frames over 64
 
 ## Wiring it into the server (for the integrator)
 
-The manifest's `routes(router, adapter)` has no slot for server services, so the server hands the bridge over once, before it mounts the routes:
+The server calls `routes(router, adapter, services)` with its `CapabilityServices` (from `@polly-kit/capability-kit`); the voice uses `sendToAgent`, `status`, `answer` and `cancel` as its bridge. `apps/server/src/services.ts` builds them:
 
-```ts
-import voice, { setVoiceBridge } from "@polly-kit/cap-voice";
-setVoiceBridge({
-  sendToAgent: (conversationId, text) => conversations.send(conversationId, text),   // like POST /messages; resolve once queued
-  status: (conversationId) => conversations.statusText(conversationId),               // state, step, last reply (clipped), waiting approvals as "id: title (options: ...)"
-  answer: (approvalId, decision, conversationId) => approvals.answer(approvalId, decision, { mustBelongTo: conversationId }),
-  cancel: (conversationId) => conversations.cancel(conversationId),
-});
-```
+- `sendToAgent(conversationId, text)`: like `POST /messages`; resolves once queued.
+- `status(conversationId)`: state, step, last reply (clipped), waiting approvals as `id: title (options: ...)`.
+- `answer(approvalId, decision, conversationId)` and `cancel(conversationId)`.
 
 - `answer` gets an approval id from the voice model. The server must check that the approval is waiting and belongs to `conversationId`.
-- Without a bridge, `status` says "No agent is connected." and the other tools tell the voice that it did not work.
 - `GET /cap/voice/info` answers `{ provider, model }` for the Settings section.
 
 ## The voice tools (`src/adapter.ts`)

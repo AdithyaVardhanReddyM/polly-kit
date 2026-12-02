@@ -19,5 +19,11 @@ minimumReleaseAgeExclude:
   - '@copilotkit/web-inspector@1.91.0'
   - '@vitejs/plugin-react@6.3.1'
   - vite@8.4.1
-onlyBuiltDependencies:
-  - esbuild
+# pnpm 11+ build approvals. esbuild runs for tsx and Vite. The others are not needed:
+# better-sqlite3 is mem0ai's optional local history (the app uses Mem0's platform client),
+# protobufjs's script is a version check, and @scarf/scarf only reports installs.
+allowBuilds:
+  esbuild: true
+  better-sqlite3: false
+  protobufjs: false
+  '@scarf/scarf': false

@@ -51,8 +51,12 @@ pre {
 
 .pk-app {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr) 280px;
+  grid-template-columns: 248px minmax(0, 1fr) 320px;
   height: 100%;
+}
+
+.pk-app[data-view="settings"] {
+  grid-template-columns: 248px minmax(0, 1fr);
 }
 
 .pk-side {
@@ -126,6 +130,7 @@ pre {
 
 .pk-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 12px 12px 0;
 }
@@ -777,4 +782,303 @@ pre {
 
 .pk-composer .pk-button {
   min-width: 72px;
+}
+
+/* ---- Settings -------------------------------------------------------------------------------- */
+
+.pk-settings-link {
+  margin-top: auto;
+  color: var(--pk-text-muted);
+}
+
+.pk-settings-link[aria-current] {
+  color: var(--pk-text);
+}
+
+.pk-settings {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pk-bg);
+}
+
+.pk-settings-body {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pk-card {
+  background: var(--pk-surface);
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius);
+  box-shadow: var(--pk-shadow);
+  padding: 18px 20px;
+}
+
+.pk-card h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.pk-card > p {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+}
+
+.pk-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--pk-border);
+}
+
+.pk-row:first-child {
+  border-top: 0;
+}
+
+.pk-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.pk-row-main:has(input:disabled) {
+  cursor: default;
+}
+
+.pk-row-main input {
+  accent-color: var(--pk-accent);
+  transform: translateY(1px);
+}
+
+.pk-row-title {
+  font-weight: 600;
+}
+
+.pk-row-main:has(input:disabled) .pk-row-title {
+  color: var(--pk-text-muted);
+  font-weight: 500;
+}
+
+.pk-row-main .pk-muted,
+.pk-row-note {
+  font-size: 13px;
+}
+
+.pk-row code,
+.pk-card code,
+.pk-key code {
+  background: var(--pk-surface-2);
+  border: 1px solid var(--pk-border);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+.pk-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.pk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--pk-text-muted);
+  min-width: 220px;
+}
+
+.pk-field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+
+.pk-field select,
+.pk-key input {
+  font: inherit;
+  font-size: 14px;
+  color: var(--pk-text);
+  background: var(--pk-surface);
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius-sm);
+  padding: 7px 10px;
+}
+
+.pk-field select:focus,
+.pk-key input:focus {
+  outline: 2px solid var(--pk-accent-soft);
+  border-color: var(--pk-accent);
+}
+
+.pk-cap {
+  padding: 14px 0;
+  border-top: 1px solid var(--pk-border);
+}
+
+.pk-cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.pk-cap-head h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.pk-cap-head .pk-muted {
+  font-size: 13px;
+}
+
+.pk-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.pk-keys-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pk-key {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) 150px auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.pk-key input:disabled {
+  background: var(--pk-surface-2);
+}
+
+.pk-key-source {
+  font-size: 12.5px;
+}
+
+.pk-keys > .pk-button {
+  align-self: flex-start;
+}
+
+.pk-button-small {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.pk-off {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--pk-border);
+  font-size: 13px;
+}
+
+.pk-cap-extra {
+  margin-top: 10px;
+  padding: 4px 6px;
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius-sm);
+  background: var(--pk-bg);
+}
+
+/* ---- Notch surface (macOS shell) ------------------------------------------------------------- */
+
+html.pk-surface-notch,
+html.pk-surface-notch body {
+  background: transparent;
+}
+
+.pk-notch {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pk-notch-box {
+  pointer-events: auto;
+  align-self: flex-start;
+  background: var(--pk-surface);
+  border: 1px solid var(--pk-border);
+  border-top: 0;
+  border-radius: 0 0 var(--pk-radius) var(--pk-radius);
+  box-shadow: var(--pk-shadow);
+  overflow: hidden;
+}
+
+.pk-notch-open {
+  border: 0;
+  background: transparent;
+  padding: 8px 22px;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 240px;
+}
+
+.pk-notch-open:disabled {
+  color: var(--pk-text-muted);
+  cursor: default;
+}
+
+.pk-notch[data-open] .pk-notch-box {
+  width: min(520px, 100vw);
+  height: min(620px, 100vh);
+  display: flex;
+  flex-direction: column;
+}
+
+.pk-notch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pk-border);
+}
+
+.pk-notch-title {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pk-notch .pk-chat {
+  flex: 1;
+}
+
+.pk-notch .pk-chat-head {
+  display: none;
+}
+
+.pk-notch .pk-thread,
+.pk-notch .pk-chat-foot {
+  padding-left: 14px;
+  padding-right: 14px;
 }

@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { Brief } from "../src/brief.ts";
-import { type ApprovalLike, type CapApi, s, send } from "./shared.ts";
+import type { Approval } from "@polly-kit/acp/items";
+import { type CapApi, s, send } from "./shared.ts";
 
 const FIELDS: { key: keyof Brief; label: string; long?: boolean }[] = [
   { key: "to", label: "Number" },
@@ -17,7 +18,7 @@ const FIELDS: { key: keyof Brief; label: string; long?: boolean }[] = [
  * until Call now. Edits are saved (and screened again) on the server before the card answers.
  * `api` is optional because the card contract passes none; without it the brief is read-only.
  */
-export function CallCard({ approval, answer, api }: { approval: ApprovalLike; answer(d: "allow" | "deny"): void; api?: CapApi }) {
+export function CallCard({ approval, answer, api }: { approval: Approval; answer(d: "allow" | "deny"): void; api?: CapApi }) {
   const data = approval.data as { callId: string; brief: Brief; standin?: boolean } | undefined;
   const [brief, setBrief] = useState<Brief | undefined>(data?.brief);
   const [error, setError] = useState<string>();

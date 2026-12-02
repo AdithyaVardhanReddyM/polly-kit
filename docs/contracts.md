@@ -12,15 +12,20 @@ Every package builds against these. Change them only with every user updated in 
 
 | Package | Exports |
 | --- | --- |
-| `@polly-kit/capability-kit` | `CapabilityManifest`, `ToolDef`, `Risk`, `ToolContext`, `AskCard`, `ProviderSpec`, `HarnessMcp`, `defineApp`, `defineCapability`, `pickProvider`, `standinsForced`, `asData` |
-| `@polly-kit/acp` | items (`packages/acp/src/items.ts`), `HARNESSES`, `detectHarnesses()`, `defaultHarness()`, `harnessEnv()`, `AcpSession`, `fakeAgentCommand()`, `tapCommand()`, `probeHarness()` |
+| `@polly-kit/capability-kit` | `CapabilityManifest`, `ToolDef`, `Risk`, `RiskContext`, `ToolContext`, `AskCard`, `ProviderSpec`, `HarnessMcp`, `CapabilityServices`, `CapApi`, `defineApp`, `defineCapability`, `pickProvider`, `standinsForced`, `asData` |
+| `@polly-kit/acp` | items (`packages/acp/src/items.ts`, also types-only at `@polly-kit/acp/items` for UI code), `HARNESSES`, `detectHarnesses()`, `defaultHarness()`, `harnessEnv()`, `AcpSession`, `fakeAgentCommand()`, `tapCommand()`, `probeHarness()` |
 | `@polly-kit/agui` | `toAgUiEvents(event, state)` (SessionEvent -> AG-UI BaseEvent[]), `itemsToMessages(items)` (snapshot), `chatBlocks(messages)` |
 | `@polly-kit/app-tools` | `ToolRegistry`, `Gate`, `appMcpServerEntry(session)` (the `session/new` MCP entry), `sampleTools` |
 | `capabilities/<id>` (`@polly-kit/cap-<id>`) | default export: its `CapabilityManifest`; `./ui` export: `{ panel?, renderers?, settings? }` React modules |
 
+## Capability server hooks
+
+- `ToolDef.risk` is a `Risk` or `(input, { conversationId }) => Risk`.
+- `routes(router, adapter, services)`: `services: CapabilityServices` = `{ sendToAgent(conversationId, text), status(conversationId), answer(approvalId, decision, conversationId), cancel(conversationId), onConversationRemoved(cb) }`. `answer` acts only on a waiting approval of that conversation.
+
 ## Server HTTP API (`apps/server`, 127.0.0.1)
 
-Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder.
+Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). A request whose `Origin` is not `http(s)://127.0.0.1|localhost` is refused (403). `/` serves the built web app (`APP_WEB_DIR`, default `apps/web/dist`) when it exists. Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder.
 
 | Method | Path | Body / answer |
 | --- | --- | --- |
@@ -36,7 +41,8 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 | GET | `/api/approvals` | `Approval[]` (waiting) |
 | POST | `/api/approvals/:id` | `{ decision: "allow" \| "deny" \| <optionId> }` |
 | GET | `/api/settings` | `{ harness, model, effort, capabilities: [{ id, name, on, provider, providers:[{id,name,keys:[{name,hasKey,source}]}] }] }` |
-| PUT | `/api/settings` | partial `{ harness?, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` |
+| PUT | `/api/settings` | partial `{ harness?, model?, effort?, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` (only key names a capability declares) -> the GET answer |
+| GET | `/api/tools` | app MCP server -> server, session tool token: `[{ name, description, inputSchema }]` |
 | POST | `/api/tools/:name` | app MCP server -> server; header `Authorization: Bearer <session tool token>`, body `{ conversationId?, input }`; long waits answer `{ pending: true, callId }` after 20 s, poll `GET /api/tools/calls/:callId` |
 | ALL | `/api/copilotkit/*` | self-hosted CopilotKit runtime (AG-UI) |
 | WS | `/api/events` | JSON `SessionEvent & { conversationId }` and `{ type: "approval", approval }` fan-out (drop a subscriber whose queue passes 2000) |
@@ -48,7 +54,7 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 
 ## Env names
 
-`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
+`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_WORKDIR` (agent working folder, default `<data>/workspace`), `APP_WEB_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
 
 ## Design tokens (`apps/web/src/theme/tokens.css`)
 
@@ -61,9 +67,11 @@ Light theme only. No status dots, no pulsing; status appears in words, and only 
 ```ts
 export const ui = {
   panel?: React.ComponentType<{ conversationId: string; api: CapApi }>,   // side panel tab
-  renderers?: Record<string, React.ComponentType<{ step: Step }>>,          // keyed by tool name, e.g. "app_place_call"
-  cards?: Record<string, React.ComponentType<{ approval: Approval; answer(d: "allow" | "deny"): void }>>, // keyed by Approval.card
+  renderers?: Record<string, React.ComponentType<{ step: Step; api: CapApi }>>,          // keyed by tool name, e.g. "app_place_call"
+  cards?: Record<string, React.ComponentType<{ approval: Approval; answer(d: "allow" | "deny"): void; api: CapApi }>>, // keyed by Approval.card
   settings?: React.ComponentType<{ api: CapApi }>,
 };
-// CapApi = { base: string /* "/cap/<id>" */, fetch(path: string, init?: RequestInit): Promise<Response>, ws(path: string): WebSocket }
+// CapApi (from @polly-kit/capability-kit) = { base: string /* "/cap/<id>" */, fetch(path, init?), ws(path), saveKeys?(keys: Record<string, string | null>) }
+// saveKeys is given in Settings only; it PUTs /api/settings { keys }.
+// Step and Approval: `import type { Step, Approval } from "@polly-kit/acp/items"`.
 ```

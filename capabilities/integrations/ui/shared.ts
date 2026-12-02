@@ -1,26 +1,14 @@
 import type { CSSProperties } from "react";
 
-// Local copy of `CapApi` from docs/contracts.md (capability-kit exports no UI types).
-export interface CapApi {
-  base: string; // "/cap/integrations"
-  fetch(path: string, init?: RequestInit): Promise<Response>;
-  ws(path: string): WebSocket;
-}
+import type { Approval } from "@polly-kit/acp/items";
+import type { CapApi } from "@polly-kit/capability-kit";
 
-/** The part of `Approval` (packages/acp/src/items.ts) the cards read. */
-export interface ApprovalView {
-  id: string;
-  title: string;
-  detail?: string;
-  card?: string;
-  data?: unknown;
-  status: "waiting" | "allowed" | "denied" | "cancelled";
-}
+export type { CapApi };
 
 export interface CardProps {
-  approval: ApprovalView;
+  approval: Approval;
   answer(d: "allow" | "deny"): void;
-  /** Not in the contract yet: without it the run card offers only Allow once and Deny. */
+  /** Without it the run card offers only Allow once and Deny. */
   api?: CapApi;
 }
 

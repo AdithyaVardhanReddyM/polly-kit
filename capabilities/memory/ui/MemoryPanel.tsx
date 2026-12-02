@@ -1,6 +1,6 @@
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Entry, JournalDay, Section } from "../src/adapter.ts";
-import type { CapApi } from "./types.ts";
+import type { CapApi } from "@polly-kit/capability-kit";
 
 interface SectionView {
   key: Section;

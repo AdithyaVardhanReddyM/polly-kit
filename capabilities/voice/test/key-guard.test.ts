@@ -32,7 +32,7 @@ describe("key guard", () => {
 
   it("answers /info with the provider and model only", async () => {
     const { router, gets } = fakeRouter();
-    voiceRoutes(router, createGeminiLive(CFG, async () => ({ sendRealtimeInput() {}, sendToolResponse() {}, close() {} })));
+    voiceRoutes(router, createGeminiLive(CFG, async () => ({ sendRealtimeInput() {}, sendToolResponse() {}, close() {} })), fakeBridge().bridge);
     const body = await (await gets.get("/info")!(new Request(`${HOST}/cap/voice/info`))).text();
     expect(JSON.parse(body)).toEqual({ provider: "gemini", model: "gemini-3.8-live" });
     expect(body).not.toContain(KEY);

@@ -1,6 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineProject, mergeConfig } from "vitest/config";
+import shared from "../../vitest.shared.ts";
 
-// The root setup (stand-ins forced, real keys refused) is not inherited by projects, so load it here.
-export default defineConfig({
-  test: { name: "cap-browser", setupFiles: [new URL("../../vitest.setup.ts", import.meta.url).pathname] },
-});
+export default mergeConfig(shared, defineProject({ test: { name: "cap-browser" } }));

@@ -3,8 +3,8 @@
 
 import type { Approval } from "@polly-kit/agui";
 import { useState } from "react";
+import { capApi } from "../app/api.ts";
 import { slots } from "../app/slots.ts";
-
 
 export function ApprovalCard({ approval, answer }: { approval: Approval; answer(decision: string): Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -20,8 +20,9 @@ export function ApprovalCard({ approval, answer }: { approval: Approval; answer(
     }
   };
 
-  const Custom = approval.card ? slots.find((s) => s.ui.cards?.[approval.card!])?.ui.cards?.[approval.card] : undefined;
-  if (Custom) return <Custom approval={approval} answer={(d) => void pick(d)} />;
+  const owner = approval.card ? slots.find((s) => s.ui.cards?.[approval.card!]) : undefined;
+  const Custom = owner && approval.card ? owner.ui.cards?.[approval.card] : undefined;
+  if (owner && Custom) return <Custom approval={approval} answer={(d) => void pick(d)} api={capApi(owner.id)} />;
 
   // One main button: the first allow option the harness offered.
   const primary = approval.options.find((o) => o.kind === "allow_once" || o.kind === "allow_always")?.id;

@@ -1,3 +1,5 @@
+import type { CapabilityServices } from "@polly-kit/capability-kit";
+
 // The one interface the app uses for voice. A provider holds one realtime session on the server;
 // the page only ever sees PCM frames, transcripts and state words.
 
@@ -51,25 +53,11 @@ export interface VoiceAdapter {
 }
 
 /**
- * What the voice capability needs from the server, set once with `setVoiceBridge()`.
- * Every call is for the conversation the page opened the socket for; the server checked the token.
+ * What the voice capability needs from the server: the part of `CapabilityServices` it uses,
+ * handed to `routes`. Every call is for the conversation the page opened the socket for; the
+ * server checked the token.
  */
-export interface VoiceBridge {
-  /** Send `text` to the conversation's harness as a user message. Resolves once queued, not when the turn ends. */
-  sendToAgent(conversationId: string, text: string): Promise<void>;
-  /**
-   * A short status in plain text: conversation state, the current step, the last agent reply
-   * (clipped), and each waiting approval as `id: title (options: allow, deny, ...)`.
-   */
-  status(conversationId: string): Promise<string>;
-  /**
-   * Answer a waiting approval. The id comes from the voice model, so the server MUST check the
-   * approval is waiting and belongs to `conversationId` before acting.
-   */
-  answer(approvalId: string, decision: string, conversationId: string): Promise<void>;
-  /** Cancel the conversation's running turn. */
-  cancel(conversationId: string): Promise<void>;
-}
+export type VoiceBridge = Pick<CapabilityServices, "sendToAgent" | "status" | "answer" | "cancel">;
 
 export const VOICE_TOOLS: VoiceTool[] = [
   {

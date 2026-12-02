@@ -1,2 +1,4 @@
-import { defineConfig } from "vitest/config";
-export default defineConfig({ test: { name: "cap-sandbox" } });
+import { defineProject, mergeConfig } from "vitest/config";
+import shared from "../../vitest.shared.ts";
+
+export default mergeConfig(shared, defineProject({ test: { name: "cap-sandbox" } }));

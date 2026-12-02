@@ -11,6 +11,11 @@ export interface ToolContext {
   signal: AbortSignal;
 }
 
+/** What a per-call risk function gets besides the input. */
+export interface RiskContext {
+  conversationId: string;
+}
+
 export interface AskCard {
   title: string;
   detail?: string;
@@ -25,7 +30,7 @@ export interface ToolDef<I extends z.ZodType = z.ZodType> {
   description: string;
   input: I;
   /** Fixed risk, or decided per call (integrations classify each action). */
-  risk: Risk | ((input: z.infer<I>) => Risk);
+  risk: Risk | ((input: z.infer<I>, ctx: RiskContext) => Risk);
   run(input: z.infer<I>, ctx: ToolContext): Promise<ToolResult>;
 }
 
@@ -67,9 +72,37 @@ export interface CapabilityManifest<A = unknown> {
   preamble?: string;
   /** Extra MCP servers for the harness session (only when this provider is on). */
   harnessMcp?(adapter: A): HarnessMcp[];
-  /** Server routes, mounted under /cap/<id>/. */
-  routes?(router: CapabilityRouter, adapter: A): void;
+  /** Server routes, mounted under /cap/<id>/. `services` reach the app's conversations. */
+  routes?(router: CapabilityRouter, adapter: A, services: CapabilityServices): void;
   close?(adapter: A): Promise<void>;
+}
+
+/**
+ * What the server offers a capability about its conversations. Every id that comes from a
+ * page or a model is checked by the server: `answer` acts only on a waiting approval of
+ * `conversationId`.
+ */
+export interface CapabilityServices {
+  /** Sends `text` to the conversation's agent as a user message. Resolves once queued, not when the turn ends. */
+  sendToAgent(conversationId: string, text: string): Promise<void>;
+  /** A short plain-text status: state, current step, last reply (clipped), each waiting approval as `id: title (options: ...)`. */
+  status(conversationId: string): Promise<string>;
+  /** Answers a waiting approval of this conversation with "allow", "deny" or an option id. */
+  answer(approvalId: string, decision: string, conversationId: string): Promise<void>;
+  /** Cancels the conversation's running turn. */
+  cancel(conversationId: string): Promise<void>;
+  /** Called after a conversation is deleted. Returns an unsubscribe function. */
+  onConversationRemoved(cb: (conversationId: string) => void): () => void;
+}
+
+/** What the web shell hands capability UI: fetch and WebSocket under `/cap/<id>`, with the app token. */
+export interface CapApi {
+  /** "/cap/<id>" */
+  base: string;
+  fetch(path: string, init?: RequestInit): Promise<Response>;
+  ws(path: string): WebSocket;
+  /** Saves keys in the app's settings (null clears one). Present in Settings only. */
+  saveKeys?(keys: Record<string, string | null>): Promise<void>;
 }
 
 /** Small router facade the server hands to capabilities (Hono underneath). */
