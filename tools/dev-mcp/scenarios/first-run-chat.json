@@ -1,0 +1,33 @@
+{
+  "name": "first run: chat on the fake agent",
+  "description": "A fresh server on stand-ins answers a first message on the fake agent, saves the conversation, and the ACP wire shows the turn.",
+  "tags": ["agent", "first-run"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    {
+      "tool": "harness_check",
+      "args": { "harnesses": ["fake"] },
+      "expect": [{ "path": "harnesses.0.id", "equals": "fake" }, { "path": "harnesses.0.installed", "equals": true }]
+    },
+    {
+      "tool": "agent_send",
+      "args": { "text": "hello there", "timeoutMs": 30000 },
+      "save": "sent",
+      "expect": [
+        { "path": "ended", "equals": true },
+        { "path": "stopReason", "equals": "end_turn" },
+        { "path": "reply", "matches": "Echo: hello there" }
+      ]
+    },
+    {
+      "tool": "agent_events",
+      "args": { "conversationId": "${sent.conversationId}" },
+      "expect": [{ "path": "messages.0.role", "equals": "user" }, { "path": "reply", "matches": "hello there" }]
+    },
+    {
+      "tool": "acp_log",
+      "args": { "conversationId": "${sent.conversationId}" },
+      "expect": { "path": "files.0.file", "exists": true }
+    }
+  ]
+}

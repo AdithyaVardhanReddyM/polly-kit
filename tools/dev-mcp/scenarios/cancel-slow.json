@@ -1,0 +1,14 @@
+{
+  "name": "cancel a slow turn",
+  "description": "A slow turn is still running after a short wait; cancel stops it with stop reason cancelled.",
+  "tags": ["agent", "cancel"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    { "tool": "agent_send", "args": { "text": "slow", "timeoutMs": 1500 }, "save": "sent", "expect": { "path": "ended", "equals": "timeout" } },
+    {
+      "tool": "agent_cancel",
+      "args": { "conversationId": "${sent.conversationId}" },
+      "expect": [{ "path": "ended", "equals": true }, { "path": "stopReason", "equals": "cancelled" }]
+    }
+  ]
+}

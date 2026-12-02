@@ -1,0 +1,27 @@
+{
+  "name": "app tool: notes_add through both asks",
+  "description": "The fake agent calls notes_add on the app MCP server: the harness asks for the tool, the app's gate asks for the write, and the note is added.",
+  "tags": ["agent", "app-tools", "approvals"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    {
+      "tool": "agent_send",
+      "args": { "text": "apptool notes_add {\"text\":\"buy milk\"}", "timeoutMs": 30000 },
+      "save": "sent",
+      "expect": [{ "path": "waitingOn", "equals": "approval" }, { "path": "approvals.0.title", "matches": "notes_add" }]
+    },
+    {
+      "tool": "approval_answer",
+      "label": "allow the harness tool call",
+      "args": { "id": "${sent.approvals.0.id}", "decision": "allow", "timeoutMs": 30000 },
+      "expect": { "path": "waitingOn", "equals": "approval" }
+    },
+    { "tool": "approvals_list", "save": "gate", "expect": [{ "path": "approvals.0.source", "equals": "app" }, { "path": "approvals.0.title", "matches": "notes_add" }] },
+    {
+      "tool": "approval_answer",
+      "label": "allow the app's gate",
+      "args": { "id": "${gate.approvals.0.id}", "decision": "allow", "timeoutMs": 30000 },
+      "expect": [{ "path": "ended", "equals": true }, { "path": "reply", "matches": "Added the note" }]
+    }
+  ]
+}
