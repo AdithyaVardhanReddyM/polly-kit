@@ -25,7 +25,7 @@ Every package builds against these. Change them only with every user updated in 
 
 ## Server HTTP API (`apps/server`, 127.0.0.1)
 
-Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder.
+Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). A request whose `Origin` is not `http(s)://127.0.0.1|localhost` is refused (403). `/` serves the built web app (`APP_WEB_DIR`, default `apps/web/dist`) when it exists. Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder.
 
 | Method | Path | Body / answer |
 | --- | --- | --- |
@@ -41,7 +41,8 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 | GET | `/api/approvals` | `Approval[]` (waiting) |
 | POST | `/api/approvals/:id` | `{ decision: "allow" \| "deny" \| <optionId> }` |
 | GET | `/api/settings` | `{ harness, model, effort, capabilities: [{ id, name, on, provider, providers:[{id,name,keys:[{name,hasKey,source}]}] }] }` |
-| PUT | `/api/settings` | partial `{ harness?, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` |
+| PUT | `/api/settings` | partial `{ harness?, model?, effort?, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` (only key names a capability declares) -> the GET answer |
+| GET | `/api/tools` | app MCP server -> server, session tool token: `[{ name, description, inputSchema }]` |
 | POST | `/api/tools/:name` | app MCP server -> server; header `Authorization: Bearer <session tool token>`, body `{ conversationId?, input }`; long waits answer `{ pending: true, callId }` after 20 s, poll `GET /api/tools/calls/:callId` |
 | ALL | `/api/copilotkit/*` | self-hosted CopilotKit runtime (AG-UI) |
 | WS | `/api/events` | JSON `SessionEvent & { conversationId }` and `{ type: "approval", approval }` fan-out (drop a subscriber whose queue passes 2000) |
@@ -53,7 +54,7 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 
 ## Env names
 
-`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
+`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_WORKDIR` (agent working folder, default `<data>/workspace`), `APP_WEB_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
 
 ## Design tokens (`apps/web/src/theme/tokens.css`)
 
