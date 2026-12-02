@@ -2,7 +2,7 @@
 // calls (health, harnesses, conversations, messages, cancel, approvals, /api/events, the ready
 // line, a tap file in APP_ACP_TAP). It acts like the fake agent:
 //   write <path>       one harness ask; allow -> "Wrote <path>."
-//   apptool <name> ..  a harness ask, then the app's gate ask; both allowed -> "<name> said: Added the note."
+//   apptool <name> ..  the app's gate ask; allowed -> "<name> said: Added the note."
 //   slow               runs until cancelled
 //   anything else      "Echo: <text>"
 // Run: node --import tsx test/standin-server.ts (env APP_TOKEN, APP_PORT, APP_ACP_TAP).
@@ -72,12 +72,10 @@ async function turn(c: Conv, text: string) {
     say(c, ok ? `Wrote ${path}.` : `Did not write ${path}.`);
   } else if (word === "apptool") {
     const name = rest[0] ?? "";
-    if (await ask(c, `mcp__app__${name}`, "harness")) {
-      state(c, "working");
-      const gate = await ask(c, `Allow ${name}?`, "app");
-      state(c, "working");
-      say(c, gate ? `${name} said: Added the note. There are 1 notes now.` : `${name} failed: the user said no`);
-    } else say(c, `Did not call ${name}.`);
+    // The real server answers the harness's own ask for app tools; only the gate asks.
+    const gate = await ask(c, `Allow ${name}?`, "app");
+    state(c, "working");
+    say(c, gate ? `${name} said: Added the note. There are 1 notes now.` : `${name} failed: the user said no`);
   } else if (word === "slow") {
     await new Promise<void>((resolve) => (c.cancel = resolve));
     stopReason = "cancelled";

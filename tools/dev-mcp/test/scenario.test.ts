@@ -11,7 +11,7 @@ describe("scenario runner on the stand-in server", () => {
   it("runs the shipped agent scenarios, skips panels the app lacks, writes report.json and junit.xml", async () => {
     const out = await app.tools.call("scenario_run", {});
     const r = out.json as { ok: boolean; report: string; junit: string; scenarios: Array<{ id: string; ok: boolean; failed?: string }>; skipped: Array<{ id: string; why: string }> };
-    expect(r.scenarios.filter((s) => !s.ok)).toEqual([]);
+    expect(r.scenarios.filter((s) => !s.ok).map((s) => `${s.id}: ${s.failed}`)).toEqual([]);
     expect(r.scenarios.map((s) => s.id).sort()).toEqual(["app-tool-notes", "approval-allow", "cancel-slow", "first-run-chat"]);
     expect(r.skipped.find((s) => s.id === "panel-memory")?.why).toMatch(/not added to the app/);
     expect(r.skipped.find((s) => s.id === "panel-voice")?.why).toMatch(/not in capabilities/);

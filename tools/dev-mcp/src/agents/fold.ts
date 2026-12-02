@@ -25,21 +25,28 @@ export class Folder {
   error: string | undefined;
   stopReason: string | null = null;
   done = false;
+  /** Asks answered here; a late "waiting" copy of one must not undo the answer. */
+  private readonly answered = new Map<string, Approval["status"]>();
 
   constructor(readonly conversationId: string) {}
+
+  /** Stores an item, keeping a local answer over a stale waiting copy. */
+  private put(item: Item): void {
+    const mine = item.type === "approval" && item.status === "waiting" ? this.answered.get(item.id) : undefined;
+    this.items.set(item.id, mine && item.type === "approval" ? { ...item, status: mine } : item);
+  }
 
   /** Takes one /api/events event; true when it belonged to this conversation. */
   push(e: WsEvent): boolean {
     if (e.type === "approval") {
       const a = e.approval as Approval | undefined;
       if (!a || a.conversationId !== this.conversationId) return false;
-      this.items.set(a.id, a);
+      this.put(a);
       return true;
     }
     if (e.conversationId !== this.conversationId) return false;
     if (e.type === "item") {
-      const item = e.item as Item;
-      this.items.set(item.id, item);
+      this.put(e.item as Item);
     } else if (e.type === "state") {
       this.state = e.state as ConversationState;
       this.error = typeof e.error === "string" ? e.error : undefined;
@@ -55,6 +62,7 @@ export class Folder {
 
   /** An approval answered here, before the server's update arrives. */
   mark(id: string, status: Approval["status"]): void {
+    this.answered.set(id, status);
     const a = this.items.get(id);
     if (a?.type === "approval") this.items.set(id, { ...a, status });
   }

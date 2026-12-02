@@ -115,9 +115,10 @@ export function agentTools(ctx: Context, stack: Stack): ToolSpec[] {
         const waiting = await api<Approval[]>(s, "GET", "/api/approvals");
         const found = waiting.find((a) => a.id === id);
         if (!found) throw new DevError(`No waiting ask ${id}. Waiting: ${waiting.map((a) => `${a.id} (${a.title})`).join(", ") || "none"}.`);
+        // Follow before answering, so the turn's end cannot slip past between the two calls.
+        const folder = active.get(found.conversationId) ?? follow(found.conversationId);
+        folder.push({ type: "approval", approval: found });
         await api(s, "POST", `/api/approvals/${encodeURIComponent(id)}`, { decision });
-        const folder = active.get(found.conversationId);
-        if (!folder) return { ok: true, answered: id, decision, conversationId: found.conversationId };
         folder.mark(id, decision === "deny" || /reject/.test(decision) ? "denied" : "allowed");
         return { ok: true, answered: id, decision, ...hint(await wait(folder, timeoutMs ?? DEFAULT_WAIT_MS)) };
       },
