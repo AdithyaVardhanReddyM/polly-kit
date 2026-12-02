@@ -1,0 +1,313 @@
+{
+  "name": "ship",
+  "description": "Gets a change ready: runs every test suite and typecheck the change touches, scans the diff for secrets, hands each failure to the agent that owns the area (builder, ui, harness, capabilities), and writes the report and docs. Writes no features; never pushes, publishes or deploys.",
+  "prompt": "file://./prompts/ship.md",
+  "welcomeMessage": "What are we getting ready? A branch, or just the working tree?",
+  "tools": [
+    "@app-dev",
+    "code",
+    "glob",
+    "grep",
+    "introspect",
+    "read",
+    "shell",
+    "subagent/builder",
+    "subagent/capabilities",
+    "subagent/harness",
+    "subagent/ui",
+    "use_subagent",
+    "write"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob",
+    "code",
+    "introspect",
+    "@app-dev"
+  ],
+  "toolsSettings": {
+    "execute_bash": {
+      "allowedCommands": [
+        "pnpm test.*",
+        "pnpm typecheck.*",
+        "pnpm vitest .*",
+        "pnpm --filter .* test.*",
+        "pnpm --filter .* typecheck.*",
+        "pnpm --dir tools/dev-mcp .*",
+        "node --test \\.kiro/hooks/scripts/.*",
+        "uv run --script powers/acp-app-kit/mcp/test_server\\.py.*",
+        "git diff.*",
+        "git log.*",
+        "git status.*",
+        "git show.*"
+      ],
+      "deniedCommands": [
+        "git push.*",
+        "git reset --hard.*",
+        "git rebase.*",
+        "git commit --amend.*",
+        "git filter-.*",
+        "git clean.*",
+        "sudo .*",
+        "rm -rf /.*",
+        "rm -rf ~.*",
+        ".*tauri build.*--publish.*",
+        "npm publish.*",
+        "pnpm publish.*",
+        "pnpm .* publish.*",
+        "npm .* publish.*",
+        "gh repo create.*",
+        "gh release.*",
+        "vercel.*",
+        "npx vercel.*",
+        ".*deploy.*"
+      ],
+      "autoAllowReadonly": true
+    },
+    "fs_write": {
+      "allowedPaths": [
+        "docs/**",
+        "README.md",
+        ".worktrees/*/docs/**",
+        ".worktrees/*/README.md",
+        ".agents/**"
+      ],
+      "deniedPaths": [
+        ".env",
+        "**/.env",
+        ".env.local",
+        "**/.env.local",
+        ".env.*.local",
+        "**/.env.*.local",
+        ".env.development",
+        "**/.env.development",
+        ".env.production",
+        "**/.env.production",
+        ".env.test",
+        "**/.env.test",
+        "**/Library/Application Support/**/settings.json",
+        "**/AppData/Roaming/**/settings.json",
+        "**/dist/**",
+        "**/node_modules/**",
+        "shells/desktop/src-tauri/target/**"
+      ]
+    },
+    "subagent": {
+      "availableAgents": [
+        "builder",
+        "capabilities",
+        "harness",
+        "ui"
+      ],
+      "trustedAgents": [
+        "builder",
+        "capabilities",
+        "harness",
+        "ui"
+      ]
+    }
+  },
+  "mcpServers": {
+    "app-dev": {
+      "command": "pnpm",
+      "args": [
+        "--dir",
+        "tools/dev-mcp",
+        "start"
+      ],
+      "env": {
+        "APP_REPO_ROOT": ".",
+        "APP_DEV_STANDINS_ONLY": "1"
+      },
+      "timeout": 120000
+    }
+  },
+  "includeMcpJson": false,
+  "resources": [
+    "file://.kiro/steering/product.md",
+    "file://.kiro/steering/tech.md",
+    "file://.kiro/steering/structure.md",
+    "file://.kiro/steering/testing.md",
+    "file://.kiro/steering/dev-mcp.md"
+  ],
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs first-run"
+      },
+      "timeout": 15
+    },
+    {
+      "name": "preToolUse-0",
+      "trigger": "preToolUse",
+      "matcher": "execute_bash",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-shell"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "preToolUse-1",
+      "trigger": "preToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-secrets"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "preToolUse-2",
+      "trigger": "preToolUse",
+      "matcher": "@app-dev/stack_up",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "preToolUse-3",
+      "trigger": "preToolUse",
+      "matcher": "@app-dev/scenario_run",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "postToolUse-0",
+      "trigger": "postToolUse",
+      "matcher": "execute_bash",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs after-shell"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "stop-0",
+      "trigger": "stop",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs finish-check"
+      },
+      "timeout": 120
+    }
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "pnpm test*",
+          "pnpm typecheck*",
+          "pnpm vitest *",
+          "pnpm --filter * test*",
+          "pnpm --filter * typecheck*",
+          "pnpm --dir tools/dev-mcp *",
+          "node --test .kiro/hooks/scripts/*",
+          "uv run --script powers/acp-app-kit/mcp/test_server.py*",
+          "git diff*",
+          "git log*",
+          "git status*",
+          "git show*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push*",
+          "git reset --hard*",
+          "git rebase*",
+          "git commit --amend*",
+          "git filter-*",
+          "git clean*",
+          "sudo *",
+          "rm -rf /*",
+          "rm -rf ~*",
+          "*tauri build*--publish*",
+          "npm publish*",
+          "pnpm publish*",
+          "pnpm * publish*",
+          "npm * publish*",
+          "gh repo create*",
+          "gh release*",
+          "vercel*",
+          "npx vercel*",
+          "*deploy*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/**",
+          "README.md",
+          ".worktrees/*/docs/**",
+          ".worktrees/*/README.md",
+          ".agents/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          ".env",
+          "**/.env",
+          ".env.local",
+          "**/.env.local",
+          ".env.*.local",
+          "**/.env.*.local",
+          ".env.development",
+          "**/.env.development",
+          ".env.production",
+          "**/.env.production",
+          ".env.test",
+          "**/.env.test",
+          "**/Library/Application Support/**/settings.json",
+          "**/AppData/Roaming/**/settings.json",
+          "**/dist/**",
+          "**/node_modules/**",
+          "shells/desktop/src-tauri/target/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "subagent",
+        "match": [
+          "builder",
+          "capabilities",
+          "harness",
+          "ui"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "app-dev/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ],
+    "policies": [
+      "read-only-shell"
+    ]
+  }
+}
