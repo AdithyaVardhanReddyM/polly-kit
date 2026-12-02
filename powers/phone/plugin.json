@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-phone",
+  "version": "0.1.0",
+  "description": "The phone capability of a polly-kit app: a voice assistant phones a business or person for the user over ElevenLabs Agents and the user's own Twilio number. Every call waits on an editable call card, briefs are screened for secrets, the brief reaches the voice agent only as dynamic variables, and Twilio's REST API hangs up and hands over. A scripted stand-in runs the whole flow with no key and no network.",
+  "author": {
+    "name": "polly-kit contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "polly-kit phone",
+    "phone calls",
+    "outbound call",
+    "voice agent",
+    "elevenlabs",
+    "elevenlabs agents",
+    "twilio",
+    "place_call",
+    "call card",
+    "secret screen",
+    "capabilities/phone"
+  ]
+}
