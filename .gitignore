@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+tools/dev-mcp/.runs/
+.kiro/hooks/.state/
+.worktrees/
+.agents/
+shells/desktop/src-tauri/target/
+shells/desktop/src-tauri/binaries/
+shells/macos/*.xcodeproj
+shells/macos/build/

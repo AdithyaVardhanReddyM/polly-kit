@@ -1,0 +1,94 @@
+import type { z } from "zod";
+
+/** How much a tool call may do without asking the user. */
+export type Risk = "read" | "write" | "ask";
+
+/** What a tool run gets besides its input. Never trust ids from tool input. */
+export interface ToolContext {
+  conversationId: string;
+  /** Ask the user. Resolves true only when they allow. Waits with no timeout. */
+  ask(card: AskCard): Promise<boolean>;
+  signal: AbortSignal;
+}
+
+export interface AskCard {
+  title: string;
+  detail?: string;
+  /** Renderer id for a rich card in the chat, e.g. "phone.call". */
+  kind?: string;
+  data?: unknown;
+}
+
+/** An app action offered to the agent through the app MCP server. */
+export interface ToolDef<I extends z.ZodType = z.ZodType> {
+  name: string; // snake_case, unique across the app
+  description: string;
+  input: I;
+  /** Fixed risk, or decided per call (integrations classify each action). */
+  risk: Risk | ((input: z.infer<I>) => Risk);
+  run(input: z.infer<I>, ctx: ToolContext): Promise<ToolResult>;
+}
+
+export type ToolResult = { text: string; data?: unknown; image?: { mime: string; base64: string } };
+
+/** A remote MCP server the harness should get in session/new (e.g. Glen). */
+export interface HarnessMcp {
+  name: string;
+  type: "http";
+  url: string;
+  headers?: Record<string, string>;
+}
+
+export interface ProviderSpec<A> {
+  id: string; // "daytona"
+  name: string; // "Daytona"
+  /** Env names that must all be set for this provider to be chosen. */
+  keys: string[];
+  docs: string;
+  /** Dynamic import, so the SDK only loads when used. */
+  load(): Promise<(cfg: ProviderConfig) => A | Promise<A>>;
+}
+
+export interface ProviderConfig {
+  keys: Record<string, string>;
+  dataDir: string;
+  installId: string;
+}
+
+export interface CapabilityManifest<A = unknown> {
+  id: string; // "voice"
+  name: string; // "Voice"
+  /** Every secret env name this capability reads. Kept out of harness env. */
+  secrets: string[];
+  providers: ProviderSpec<A>[];
+  standin(cfg: ProviderConfig): A | Promise<A>;
+  tools?(adapter: A): ToolDef[];
+  /** Text added to the first prompt of each session. */
+  preamble?: string;
+  /** Extra MCP servers for the harness session (only when this provider is on). */
+  harnessMcp?(adapter: A): HarnessMcp[];
+  /** Server routes, mounted under /cap/<id>/. */
+  routes?(router: CapabilityRouter, adapter: A): void;
+  close?(adapter: A): Promise<void>;
+}
+
+/** Small router facade the server hands to capabilities (Hono underneath). */
+export interface CapabilityRouter {
+  get(path: string, h: (req: Request) => Response | Promise<Response>): void;
+  post(path: string, h: (req: Request) => Response | Promise<Response>): void;
+  /** WebSocket at /cap/<id><path>; token checked by the server first. */
+  ws(path: string, h: (socket: CapabilitySocket, req: Request) => void): void;
+}
+
+export interface CapabilitySocket {
+  send(data: string | Uint8Array): void;
+  close(code?: number, reason?: string): void;
+  onMessage(cb: (data: string | Uint8Array) => void): void;
+  onClose(cb: () => void): void;
+}
+
+export interface AppConfig {
+  name: string;
+  capabilities: string[];
+  defaultHarness: string;
+}
