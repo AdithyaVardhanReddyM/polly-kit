@@ -49,3 +49,21 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 ## Env names
 
 `APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
+
+## Design tokens (`apps/web/src/theme/tokens.css`)
+
+Capability UI uses only these CSS variables, never literal colours:
+`--pk-font` (Urbanist, system sans fallback), `--pk-bg`, `--pk-surface`, `--pk-surface-2`, `--pk-border`, `--pk-text`, `--pk-text-muted`, `--pk-accent` (soft violet), `--pk-accent-soft`, `--pk-green-soft`, `--pk-yellow-soft`, `--pk-blue-soft`, `--pk-danger`, `--pk-danger-soft`, `--pk-radius` (12px), `--pk-radius-sm` (8px), `--pk-shadow`.
+Light theme only. No status dots, no pulsing; status appears in words, and only when something is wrong.
+
+## Capability UI export (`capabilities/<id>/ui/index.ts`)
+
+```ts
+export const ui = {
+  panel?: React.ComponentType<{ conversationId: string; api: CapApi }>,   // side panel tab
+  renderers?: Record<string, React.ComponentType<{ step: Step }>>,          // keyed by tool name, e.g. "app_place_call"
+  cards?: Record<string, React.ComponentType<{ approval: Approval; answer(d: "allow" | "deny"): void }>>, // keyed by Approval.card
+  settings?: React.ComponentType<{ api: CapApi }>,
+};
+// CapApi = { base: string /* "/cap/<id>" */, fetch(path: string, init?: RequestInit): Promise<Response>, ws(path: string): WebSocket }
+```
