@@ -1,0 +1,87 @@
+{
+  "name": "new-feature",
+  "description": "Builds one feature end to end on stand-ins: a spec (requirements, design, tasks) in .kiro/specs/<slug>/, then up to 3 tries of build -> tests and app-dev screenshots -> independent gate (status.json) -> fresh-context review including the screenshots (review.json). Works in a worktree and leaves a branch; never merges.",
+  "inputs": {
+    "task": "prompt"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "setup",
+      "agent": "builder",
+      "effortLevel": "low",
+      "captureOutput": true,
+      "prompt": "You are the setup step for a new-feature run. Do ONLY this, nothing else.\n\nTask (only to name the branch): {{task}}\nSLUG = a short kebab-case slug from the task.\n\n1. REPO: the current workspace root (absolute path).\n2. Record the base: `git -C REPO rev-parse HEAD` (BASE_SHA) and `git -C REPO branch --show-current` (BASE_BRANCH, may be empty).\n3. TS = `date +%Y%m%d-%H%M%S`. SLUG as described above (kebab-case, at most 4 words).\n4. Make sure `.worktrees/` and `.agents/` are ignored: they are in the repo's .gitignore; if not, append the missing lines to REPO/.git/info/exclude (never edit .gitignore here).\n5. Create the worktree off the base without touching REPO's own checkout: `git -C REPO worktree add -b new-feature/SLUG-TS REPO/.worktrees/new-feature-SLUG-TS BASE_SHA`.\n6. Install dependencies in the worktree: `pnpm install --frozen-lockfile` in WORKTREE.\n7. Create the run dir REPO/.agents/new-feature/TS/ with `mkdir -p` and write run.json in it: { \"repo\", \"base_sha\", \"base_branch\", \"worktree\", \"branch\", \"ts\", \"task_slug\": \"SLUG\" }.\n\nYour ENTIRE final response MUST be exactly the run dir absolute path and NOTHING else: no prose, no quotes, no backticks, no trailing slash. Later steps consume this exact string."
+    },
+    {
+      "type": "step",
+      "id": "spec",
+      "agent": "builder",
+      "effortLevel": "high",
+      "artifacts": {
+        "spec": "{{setup.output}}/spec.txt"
+      },
+      "prompt": "You write the spec for a new feature. Do not write app code in this step.\n\nRun dir: {{setup.output}}. Read run.json; work ONLY in WORKTREE.\nTask: {{task}}\n\nRead REPO/.kiro/steering/product.md, tech.md, structure.md and the area docs the task touches (web-ui, server, harnesses, app-tools, testing), and any existing spec in WORKTREE/.kiro/specs/ (follow its format).\n\nWrite WORKTREE/.kiro/specs/<task_slug>/ (task_slug from run.json):\n- requirements.md: an introduction and numbered requirements with a user story and numbered SHALL acceptance criteria.\n- design.md: the parts it changes, app tools (name, input, risk), data kept, how it is tested on stand-ins, and the screens to screenshot with how to reach each (app-dev page_open route and do steps).\n- tasks.md: a short checklist of steps with requirement ids.\n- .config.kiro: {\"specId\": \"<fresh uuid>\", \"workflowType\": \"requirements-first\", \"specType\": \"feature\"}.\n\nCommit: \"Spec: <task_slug>\". Write the spec folder path (relative to WORKTREE) to {{setup.output}}/spec.txt."
+    },
+    {
+      "type": "step",
+      "id": "gate-setup",
+      "agent": "ship",
+      "effortLevel": "low",
+      "artifacts": {
+        "gate_procedure": "{{setup.output}}/gate-procedure.md"
+      },
+      "prompt": "Save the procedure below, verbatim from GATE PROCEDURE to END GATE PROCEDURE, as {{setup.output}}/gate-procedure.md so every gate run in this workflow is identical. Do nothing else.\n\nGATE PROCEDURE\nRun dir: {{setup.output}}. Read run.json for REPO and WORKTREE. Try number N = number of lines in {{setup.output}}/history.jsonl (0 if the file does not exist).\n1. Clean tree: `git -C WORKTREE status --porcelain` must be empty, else FAIL with reason \"uncommitted changes\" and go to the last step.\n2. In WORKTREE: `pnpm typecheck` and `pnpm test` (vitest; vitest.setup.ts forces APP_STANDINS=all). Record pass or fail and the failing lines.\n3. Screenshots: read {{setup.output}}/shots.json (written by the check step). Every screen the spec's design.md lists must have a screenshot path that exists; FAIL with the missing screens otherwise. Look at each image: a blank page, an error overlay or a visible console error is a FAIL.\n4. Spec: every task in the spec's tasks.md that the build claims is ticked; FAIL on a ticked task with no code for it.\nLast. Write {{setup.output}}/status.json (overwrite): { \"try\": N, \"verdict\": \"PASS\" | \"FAIL\", \"reasons\": [...], \"checks\": [{ \"name\", \"result\": \"pass\" | \"fail\" | \"not run\", \"detail\" }] }. PASS only when every check passed or was legitimately not run with a reason. Append one line to {{setup.output}}/history.jsonl: { \"try\": N, \"verdict\", \"reasons\" }. Stop every process this procedure started. Always write status.json, even after a crash (verdict FAIL with what happened). Report honestly; do not fix anything.\nEND GATE PROCEDURE"
+    },
+    {
+      "type": "repeat",
+      "id": "try-loop",
+      "maxIterations": 3,
+      "onMaxIterations": "pause",
+      "stopCondition": {
+        "fileCheck": {
+          "path": "{{setup.output}}/review.json",
+          "jsonPath": "verdict",
+          "value": "APPROVED"
+        }
+      },
+      "steps": [
+        {
+          "type": "step",
+          "id": "build",
+          "agent": "builder",
+          "effortLevel": "xhigh",
+          "prompt": "You build the feature. Run dir: {{setup.output}}. Read run.json and the spec named in {{artifacts.spec}}; work ONLY in WORKTREE on its branch.\n\nInputs from an earlier try, if they exist: {{setup.output}}/status.json and {{setup.output}}/review.json (with review.md) when REJECTED. If status.json is PASS and there is no REJECTED review, append \"try <n>: nothing to fix\" to {{setup.output}}/tries.md and finish.\n\nOtherwise implement the spec's tasks (and fix every failed check and BLOCKING finding), following REPO/.kiro/steering. Add light vitest tests for the logic. Tick the tasks you finished in tasks.md. Commit.\n\nRules for every step: stand-ins only (never turn one off, never set APP_ALLOW_REAL), no real API call, phone call, sandbox, browser session or paid request, no key anywhere, never write .env files. Commit on the worktree branch with plain messages and no tool attribution. Never push, merge, rebase or touch REPO's own checkout.\n\nBefore finishing, append to {{setup.output}}/tries.md: the try number, what you built or fixed, and anything deliberately left with the reason."
+        },
+        {
+          "type": "step",
+          "id": "check",
+          "agent": "builder",
+          "effortLevel": "medium",
+          "prompt": "You test and screenshot the build. Do not change code.\n\nRun dir: {{setup.output}}. Read run.json and the spec's design.md; work in WORKTREE.\n\n1. `pnpm typecheck` and `pnpm test` in WORKTREE; note the results in {{setup.output}}/check.md.\n2. Through app-dev (stand-ins on; never pass standins.off): stack_up for WORKTREE (set APP_REPO_ROOT to WORKTREE if the tool takes it, else say so in check.md), then for each screen the design lists: page_open, do the steps, screenshot. Then stack_down.\n3. Write {{setup.output}}/shots.json: [{ \"screen\", \"path\", \"consoleErrors\": [...] }] and add what each picture shows to check.md."
+        },
+        {
+          "type": "step",
+          "id": "gate",
+          "agent": "ship",
+          "effortLevel": "medium",
+          "prompt": "You are the gate. Do not change code, tests or docs. Read {{artifacts.gate_procedure}} and follow it exactly for the run dir {{setup.output}}. It writes {{setup.output}}/status.json and appends to history.jsonl."
+        },
+        {
+          "type": "step",
+          "id": "review",
+          "agent": "ship",
+          "effortLevel": "high",
+          "prompt": "You review this new-feature try with fresh context. Run dir: {{setup.output}}; REPO, WORKTREE, BASE_SHA and branch are in run.json.\n\nRead {{setup.output}}/status.json first. If its verdict is not PASS: write {{setup.output}}/review.json as { \"verdict\": \"GATE_FAILED\", \"try\": <status.try>, \"findings\": [] } and stop.\n\nOtherwise review the branch diff `git -C WORKTREE diff BASE_SHA..HEAD` against the spec in {{artifacts.spec}}, the screenshots in {{setup.output}}/shots.json and REPO/.kiro/steering (web-ui, testing and the area docs). Do not read tries.md or rely on commit messages to judge correctness; judge the code, the tests and the screenshots.\n\nCheck: every requirement is met or listed as open; tests cover the new logic; the screenshots match the design and the UI rules (look at each screenshot); no secret or key-shaped string in the diff; no .env file; UI uses only --pk-* tokens with no status dots or pulsing; provider SDKs only in capabilities/<id>/src/<provider>.ts; no unrelated changes.\n\nWrite {{setup.output}}/review.md with numbered findings (BLOCKING or MINOR, file and line, what is wrong, a concrete fix) and {{setup.output}}/review.json as { \"verdict\": \"APPROVED\" | \"REJECTED\", \"try\": <n>, \"findings\": [{ \"severity\", \"file\", \"issue\", \"fix\" }] }. APPROVED only with zero BLOCKING findings."
+        }
+      ]
+    },
+    {
+      "type": "step",
+      "id": "report",
+      "agent": "builder",
+      "effortLevel": "low",
+      "prompt": "You write the final report for a new-feature run and clean up. Do not change code.\n\nRead every file in {{setup.output}} (run.json, status.json, review.json if present, history.jsonl, tries.md and the step files).\n\nWrite {{setup.output}}/report.md in plain language:\n- Task: {{task}}; spec folder.\n- What was built, per requirement: done or open.\n- Tests and checks: first try versus final try.\n- Screenshots: paths and what each shows.\n- The branch name and `git -C REPO log --oneline BASE_SHA..BRANCH`.\n- What was NOT verified: real providers and real harness turns (stand-ins only unless stated), the desktop and macOS shells.\n\nCleanup:\n1. Stop any process this run started that still runs (app-dev `stack_down`).\n2. If the worktree is clean, `git -C REPO worktree remove WORKTREE` and keep the branch. If it is dirty, leave it and say so.\n3. Do not merge, rebase, push, or touch REPO's checkout.\n\nYour final response: the outcome in one sentence, the branch name, and the report path."
+    }
+  ]
+}
