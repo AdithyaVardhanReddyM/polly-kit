@@ -9,7 +9,7 @@ Written from `.kiro/specs/starter-template/design.md` and `docs/contracts.md`. S
 ```
 package.json  pnpm-workspace.yaml  tsconfig.base.json  app.config.ts  .env.example  LICENSE  README.md
 apps/web/                 Vite + React UI
-  src/app/                layout: conversation list | chat | side panel slot; slots.ts (the one file that imports capability UI)
+  src/app/                layout: conversation list | chat | side panel slot; slots.ts (loads the UI of each capability in app.config.ts)
   src/chat/               CopilotKit wiring, render registry, step rows, plan strip, approval card, composer
   src/settings/           agent, model / effort, keys per capability
   src/theme/tokens.css    the one token file
@@ -45,7 +45,7 @@ tools/dev-mcp/            app-dev MCP server; run folders in .runs/ (git-ignored
 | A tool the agent can call | `defineTool` in `packages/app-tools` or in a capability's `tools()` (#app-tools) |
 | A harness | a row in `packages/acp/src/harnesses.ts` (#harnesses) |
 | A capability | `capabilities/<id>/` + `powers/<id>/`, then enable it with the `add-capability` workflow |
-| A capability's UI | `capabilities/<id>/ui/`, wired once in `apps/web/src/app/slots.ts` |
+| A capability's UI | `capabilities/<id>/ui/index.ts`; `slots.ts` loads it when the capability is on |
 | A colour, radius or shadow | `apps/web/src/theme/tokens.css` only |
 | A secret's name | `.env.example` and the capability manifest's `secrets` |
 | A dev check | a scenario in `tools/dev-mcp/scenarios/` |

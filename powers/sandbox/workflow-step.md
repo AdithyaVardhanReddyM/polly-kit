@@ -11,11 +11,10 @@ What the `add-capability` workflow does for the sandbox.
      `ssh exe.dev ssh-key generate-api-key --label=polly-kit --tag=polly-kit --exp=30d '--cmds="new,ls,ssh,rm,pause,resume"'`.
      The account needs a plan that allows standalone VMs.
    Keys go in Settings (or env). Never into `.env.example`, a test or a commit.
-3. UI slots in `apps/web/src/app/slots.ts`: `panel` (files and last command) and `settings`
-   from `@polly-kit/cap-sandbox/ui`. No renderers or cards.
+3. No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (files panel and settings) once the id is in `app.config.ts`.
 4. Preamble: `PREAMBLE` in `capability.ts` is added to the first prompt of each session.
 5. Tools on the app MCP server: `sandbox_run` (write), `sandbox_read_file` (read),
    `sandbox_write_file` (write).
 6. Run `pnpm vitest --run capabilities/sandbox` and `pnpm --filter @polly-kit/cap-sandbox typecheck`.
 7. Removing it: delete `capabilities/sandbox/`, `powers/sandbox/`, its line in `app.config.ts` and
-   its lines in `slots.ts`, run `pnpm install`, then the whole test suite.
+   its lines in `.env.example`, run `pnpm install`, then the whole test suite.

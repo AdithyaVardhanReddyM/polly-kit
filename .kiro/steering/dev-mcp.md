@@ -10,7 +10,7 @@ How to run the app, drive it and look at it from a coding agent, then fix what y
 
 ## What it is and is not
 
-- A stdio MCP server in its own pnpm project, `tools/dev-mcp/` (Node, TypeScript via `tsx`, `@modelcontextprotocol/sdk`, `playwright-core`).
+- A stdio MCP server in its own pnpm project, `tools/dev-mcp/` (Node, TypeScript via `tsx`, `@modelcontextprotocol/server` 2.4.0, `playwright-core`).
 - For the agent building the app. The app's own agent tools (`packages/app-tools`) are a different server.
 - Dev only: not in the app build, the desktop bundle or `dist`.
 - It drives headless Chrome on the Vite dev server. It does **not** drive the Tauri window or the macOS WKWebView.

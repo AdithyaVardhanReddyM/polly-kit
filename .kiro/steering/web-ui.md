@@ -21,7 +21,7 @@ A light, professional work app: neutral surfaces, hairline edges, one sans type 
 
 ## Layout
 
-Three parts: the conversation list, the chat, and one side panel slot that capabilities fill. `apps/web/src/app/slots.ts` is the only file that imports capability UI; `add-capability` edits it.
+Three parts: the conversation list, the chat, and one side panel slot that capabilities fill. `apps/web/src/app/slots.ts` loads `capabilities/<id>/ui/index.ts` for each capability in `app.config.ts`; nothing is edited by hand.
 
 ## Chat
 

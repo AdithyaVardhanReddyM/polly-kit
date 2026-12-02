@@ -78,16 +78,16 @@ Data, not code paths. Rows checked against the research of 2026-12-02 and re-che
 
 | id | binary | launch | sign-in | key env | model / effort |
 | --- | --- | --- | --- | --- | --- |
-| kiro | kiro-cli | `kiro-cli acp` | `kiro-cli login` | none | ACP `model`, `effortLevel` config options |
+| kiro | kiro-cli | `kiro-cli acp` | `kiro-cli login` | none | ACP `model`; `effortLevel` appears only after a model other than `auto` is set |
 | claude-code | claude | `npx -y @agentclientprotocol/claude-agent-acp` | `claude auth login` | ANTHROPIC_API_KEY | env ANTHROPIC_MODEL, CLAUDE_CODE_EFFORT_LEVEL |
 | codex | codex | `npx -y @agentclientprotocol/codex-acp` | `codex login` | CODEX_API_KEY, OPENAI_API_KEY | ACP options |
 | cursor | agent | `agent acp` | `agent login` | CURSOR_API_KEY (to check) | ACP options |
 | gemini | gemini | `gemini --acp` | `gemini` | GEMINI_API_KEY | env GEMINI_MODEL |
 | opencode | opencode | `opencode acp` | `opencode auth login` | provider keys | ACP options |
 | goose | goose | `goose acp` | `goose configure` | GOOSE_PROVIDER + provider key | env GOOSE_MODEL |
-| fake | node | `node packages/acp/dist/fake-agent.js` | none | none | fake options |
+| fake | node | `node --import tsx packages/acp/src/fake-agent.ts` | none | none | fake options |
 
-Each row also has `install`, `docs`, `strictModes` (the ask-first mode ids from Polly's `PERMISSION_MODES`, never a planning mode) and `quirks` (OpenCode puts the tool name in `name`, Codex output in `aggregated_output`, outer code fences).
+Each row also has `install`, `docs`, `checked`, `strictModes` (the ask-first mode ids, for Kiro `vibe` and `kiro_default`; never a planning mode) and `quirks` (OpenCode puts the tool name in `name`, Codex output in `aggregated_output`, outer code fences).
 
 ### `harnessEnv()` (`packages/acp/src/env.ts`)
 
@@ -139,9 +139,9 @@ Whole step as tool arguments keeps renderers simple (Polly's choice). Reconnect 
 
 ### CopilotKit, self-hosted
 
-- Server: `@copilotkit/runtime` mounted in `apps/server` with one `AcpAgent extends AbstractAgent` per conversation; the runtime runs in our own process, so nothing hosted is involved.
-- Web: `@copilotkit/react-core/v2` `CopilotKit` provider pointed at the local runtime URL, `useAgent`, `useRenderToolCall`, `useRenderActivityMessage`; no `react-ui`, no CopilotKit CSS.
-- Pins exact; `pnpm why @ag-ui/client` must show one copy (Polly kept zod at 3.25 for this; re-check with the current versions).
+- Server: `@copilotkit/runtime/v2` mounted at `/api/copilotkit` in `apps/server` with one agent, `acp` (`AcpAgent extends AbstractAgent`); the run's thread id is the conversation id; `InMemoryAgentRunner`, a single local user, telemetry off. The runtime runs in our own process, so nothing hosted is involved.
+- Web: the `@copilotkit/react-core/v2/context` provider and `/v2/headless` hooks (`useAgent`, `useRenderToolCall`); the plain `/v2` entry is not used because it imports CopilotKit's CSS. No `react-ui`.
+- Pins exact; `pnpm why @ag-ui/client` shows one copy. zod is pinned to 3.25.76 in agui, server and web (CopilotKit's runtime needs zod 3; with zod 4 a second `@ag-ui/client` installs). capability-kit keeps zod 4.6.7.
 - Why not Polly's `addAgent__unsafe_dev_only` route: CopilotKit documents the `*_unsafe_dev_only` agent props as dev-only and `selfManagedAgents` in production as an Enterprise feature. A template others ship should use the documented OSS route, which is the self-hosted runtime. Task 1 proves it end to end before anything is built on it.
 
 ### App tools and the gate (`packages/app-tools`)
@@ -151,7 +151,7 @@ defineTool({ name: "notes_add", description, input: z.object({ text: z.string() 
 ```
 - Per session the server adds `{ name: "app", command: node, args: [mcp-server.js], env: { APP_TOOL_URL, APP_TOOL_TOKEN, APP_CONVERSATION_ID } }` to `session/new`. The MCP server (`@modelcontextprotocol/server` v2, stdio) holds no logic and forwards to `POST /tools/<name>`.
 - Gate: `read` runs; `write` runs unless the user set "ask for writes"; `ask` posts an approval card and waits (no timeout; 60 s quiet after a no). Capabilities use the same gate for their tools (phone `place_call` is `ask`, browser risky clicks are `ask`, integrations classify per action).
-- Because the gate already asked, the harness's own permission prompt for `app/*` tools is auto-answered with allow_once. This is the only auto-allow.
+- Because the gate already asked, the harness's own permission prompt for `app/*` tools is auto-answered with allow_once and not shown. This is the only auto-allow. Kiro's `autopilot` option is set off for every session.
 
 ### Settings store
 
@@ -194,7 +194,7 @@ Notes that shaped the table:
 
 ### UI pieces (`capabilities/<name>/ui/`)
 
-Each exports what the shell slots need: a side panel (sandbox files, browser view, memory list, call card list), tool renderers for its tools, and a Settings section. `add-capability` wires them into `apps/web/src/app/slots.ts`, the one file that imports capability UI.
+Each exports what the shell slots need: a side panel (sandbox files, browser view, memory list, call card list), tool renderers for its tools, and a Settings section. `apps/web/src/app/slots.ts` loads `capabilities/<id>/ui/index.ts` (Vite glob, dynamic import) for each id in `app.config.ts`; nothing is wired by hand.
 
 ### Power per capability (`powers/<name>/`)
 
@@ -337,9 +337,19 @@ Kiro (builder): What are you building?  ─► 4-6 short questions (who for, mai
 
 Global vitest setup sets `APP_STANDINS=all` and fails a run that has any capability key in env.
 
+## Probe results (2026-12-02, this Mac)
+
+| Probe | Result |
+| --- | --- |
+| `kiro-cli` 3.8.1 `acp` | protocol 1; sign-in `aws-builder-id`, `aws-iam-identity-center`; start 11 to 28 s; options `mode` (default `vibe`), `model` (default `auto`), `memoryReflection`, `autopilot` (on by default, set off by the server), `sessionToolsMessaging`, `contentCollection`; `effortLevel` only after a model is set |
+| `session/new` with the app MCP server | succeeds on `kiro-cli`; the app tools are listed |
+| Self-hosted CopilotKit runtime | works (see above); one `@ag-ui/client` copy |
+| `@modelcontextprotocol/server` 2.4.0 stdio | works through `@modelcontextprotocol/client` 2.4.0 and through `session/new` |
+| Kiro IDE hooks, `{{filePath}}`, default agent | not checked yet (task 14.5) |
+
 ## Open questions
 
-1. CopilotKit: the self-hosted runtime is the documented OSS route. If task 1 shows it cannot carry our AcpAgent cleanly, the fallback is `@ag-ui/client` in the page with our own small chat hooks, and CopilotKit becomes optional. Which do you prefer if the probe fails?
+1. CopilotKit: answered. The self-hosted runtime works; no fallback needed.
 2. Glen is a team memory for coding agents, reached only as a remote MCP server. Keep it as a memory "provider" (MCP pass-through), or list it separately as "agent memory"?
 3. Keys in a 0600 file for now; add the OS keychain (`@napi-rs/keyring`) in this spec or later?
 4. This build spec lives in `.kiro/specs/starter-template/`. Keep it in the shipped template, or remove it before release so users start with an empty `specs/`?

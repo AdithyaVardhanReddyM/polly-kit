@@ -3,13 +3,7 @@
 What the `add-capability` workflow does when `capability` is `integrations`.
 
 1. **Enable.** Add `"integrations"` to `capabilities` in `app.config.ts` (skip if it is there).
-2. **Wire the UI.** In `apps/web/src/app/slots.ts`, import `{ ui }` from
-   `@polly-kit/cap-integrations/ui` and register:
-   - `ui.panel` as the "Apps" side panel tab (apps, Link buttons, grants with Revoke);
-   - `ui.cards["integrations.run"]` and `ui.cards["integrations.connect"]` as approval cards;
-   - `ui.settings` as the Integrations section of Settings.
-   Pass the capability's `CapApi` to the run card as `api` (see the skill: without it the card
-   offers only Allow once and Deny).
+2. **UI.** No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (Apps panel, run and connect cards, settings) once the id is in `app.config.ts`.
 3. **Keys.** Ask whether the user has a Composio project key. If yes, add `COMPOSIO_API_KEY` with
    an empty value to `.env.example` and tell them to paste it in Settings (or env). Never write a
    value. With no key the stand-in runs (`mail`, `notes` linked; `calendar` needs Link).
@@ -26,4 +20,4 @@ What the `add-capability` workflow does when `capability` is `integrations`.
    for the calendar (expect the Link card; it links 2 s after the link is made).
 
 Removing integrations: delete `capabilities/integrations/`, `powers/integrations/`, the
-`"integrations"` line in `app.config.ts` and its lines in `slots.ts` and `.env.example`.
+`"integrations"` line in `app.config.ts` and its lines in `.env.example`.

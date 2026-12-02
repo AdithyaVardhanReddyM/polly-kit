@@ -10,7 +10,7 @@ What the `add-capability` workflow does for `voice`.
 ## Steps
 
 1. Add `"voice"` to `capabilities` in `app.config.ts`.
-2. In `apps/web/src/app/slots.ts`, import `ui` from `@polly-kit/cap-voice/ui` and register `panel` (side panel tab "Voice") and `settings` (Settings section under Voice).
+2. No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (Voice panel and settings) once the id is in `app.config.ts`.
 3. Nothing to wire in the server: it hands `routes` its `CapabilityServices`, which the voice uses as its bridge (see `skills/voice/SKILL.md`, "Wiring it into the server").
 4. Add to `.env.example`, empty:
    ```

@@ -3,12 +3,7 @@
 What the `add-capability` workflow does when `capability` is `phone`.
 
 1. **Enable.** Add `"phone"` to `capabilities` in `app.config.ts` (skip if it is there).
-2. **Wire the UI.** In `apps/web/src/app/slots.ts`, import `{ ui }` from `@polly-kit/cap-phone/ui` and register:
-   - `ui.cards["phone.call"]` as the approval card for `Approval.card === "phone.call"` (pass the
-     capability's `api` too, so brief edits are saved),
-   - `ui.renderers.app_place_call` as the renderer of the `app_place_call` step,
-   - `ui.panel` as the "Calls" side panel tab,
-   - `ui.settings` as the Phone section of Settings.
+2. **UI.** No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (call card, `app_place_call` renderer, Calls panel, settings) once the id is in `app.config.ts`.
 3. **Keys.** Ask whether the user wants real calls now. If not, the stand-in runs and nothing else
    is needed. For real calls they need, from their own accounts (both bill them):
    - `ELEVENLABS_API_KEY` (ElevenLabs, Agents enabled)
@@ -27,4 +22,4 @@ What the `add-capability` workflow does when `capability` is `phone`.
    with reference `PL-4821`. Try a number ending `0000` (no answer) and `1111` (busy).
 
 Removing phone: delete `capabilities/phone/`, `powers/phone/`, the `"phone"` line in
-`app.config.ts` and its lines in `slots.ts` and `.env.example`.
+`app.config.ts` and its lines in `.env.example`.

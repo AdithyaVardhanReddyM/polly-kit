@@ -5,10 +5,7 @@
    - Browserbase (cloud): ask for `BROWSERBASE_API_KEY` and save it through Settings, never in a file in the repo.
    - Local Chrome: set `APP_BROWSER_LOCAL=1` (needs Google Chrome installed; the profile folder lives in the app data dir).
    - Neither: the stand-in pages run, with no key.
-3. Wire the UI in `apps/web/src/app/slots.ts` from `@polly-kit/cap-browser/ui`:
-   - panel `browser` -> `ui.panel` (URL and last screenshot)
-   - renderers -> `ui.renderers` (keys `app_browser_open` ... `app_browser_screenshot`)
-   - settings -> `ui.settings`
+3. No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (panel, step renderers, settings) once the id is in `app.config.ts`.
 4. The preamble and the eight `browser_*` tools come from the manifest; nothing to add by hand.
 5. Run:
    ```bash

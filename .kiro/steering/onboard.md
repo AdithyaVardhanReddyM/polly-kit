@@ -38,7 +38,7 @@ From answer 4, list the capabilities with one line each on why. Confirm the list
 For each picked capability, in this order (memory, integrations, sandbox, browser, voice, phone):
 
 - **Workflows on** (Kiro setting `kiroAgent.workflows.enabled`): run the `add-capability` workflow with `capability=<id>`. It works on a branch in a worktree and leaves the branch; tell the user its name.
-- **Workflows off:** read `powers/<id>/workflow-step.md` and do its steps here: add the id to `capabilities` in `app.config.ts`, wire its UI in `apps/web/src/app/slots.ts`, add its key names (no values) to `.env.example`, run its tests and the core tests on stand-ins (`pnpm vitest --run capabilities/<id>`, `pnpm test`).
+- **Workflows off:** read `powers/<id>/workflow-step.md` and do its steps here: add the id to `capabilities` in `app.config.ts`, add its key names (no values) to `.env.example`, run its tests and the core tests on stand-ins (`pnpm vitest --run capabilities/<id>`, `pnpm test`).
 
 If `powers/<id>/workflow-step.md` does not exist, say so and skip that capability.
 

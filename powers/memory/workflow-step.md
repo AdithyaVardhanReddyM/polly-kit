@@ -3,9 +3,7 @@
 What the `add-capability` workflow does when `capability` is `memory`.
 
 1. **Enable.** Add `"memory"` to `capabilities` in `app.config.ts` (skip if it is there).
-2. **Wire the UI.** In `apps/web/src/app/slots.ts`, import `{ ui }` from `@polly-kit/cap-memory/ui`
-   and register `ui.panel` as the "Memory" side panel tab and `ui.settings` as the Memory section
-   of Settings. Memory has no tool renderers or approval cards.
+2. **UI.** No UI wiring: `apps/web/src/app/slots.ts` loads `ui/index.ts` (Memory panel and settings) once the id is in `app.config.ts`.
 3. **Keys.** None are needed: file memory is the default and the stand-in. Ask only if the user
    wants a cloud provider (`provider` input):
    - `mem0`: `MEM0_API_KEY`
@@ -23,4 +21,4 @@ What the `add-capability` workflow does when `capability` is `memory`.
    changed.
 
 Removing memory: delete `capabilities/memory/`, `powers/memory/`, the `"memory"` line in
-`app.config.ts` and its lines in `slots.ts` and `.env.example`.
+`app.config.ts` and its lines in `.env.example`.
