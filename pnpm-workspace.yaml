@@ -5,5 +5,7 @@ packages:
   - tools/*
 minimumReleaseAgeExclude:
   - '@daytona/sdk@2.5.0'
+  - '@browserbasehq/sdk@2.30.0'
+  - playwright-core@1.65.2
 onlyBuiltDependencies:
   - esbuild

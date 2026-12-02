@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-browser",
+  "version": "0.1.0",
+  "description": "The polly-kit browser capability: open, read (accessibility outline with refs), click, type, scroll, go back and screenshot, on Browserbase cloud sessions or the local Chrome through playwright-core, with built-in stand-in pages for tests. Password typing and send, pay, buy, delete or submit clicks ask the user first.",
+  "license": "MIT",
+  "keywords": ["browser", "browserbase", "playwright", "playwright-core", "cdp", "accessibility snapshot", "aria snapshot", "web automation", "polly-kit"]
+}
