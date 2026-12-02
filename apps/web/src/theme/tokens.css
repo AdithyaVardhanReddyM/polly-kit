@@ -1,0 +1,32 @@
+/* The one token file. Every colour, font and radius the app and capability UI use comes from
+   here; nothing else writes a literal colour. Light theme only. */
+
+@import "@fontsource/urbanist/400.css";
+@import "@fontsource/urbanist/500.css";
+@import "@fontsource/urbanist/600.css";
+@import "@fontsource/urbanist/700.css";
+
+:root {
+  --pk-font: "Urbanist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Code, commands and diffs. Not in the shared contract list; app-only. */
+  --pk-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --pk-bg: #f6f6f9;
+  --pk-surface: #ffffff;
+  --pk-surface-2: #f1f0f6;
+  --pk-border: #e3e1eb;
+  --pk-text: #201e2c;
+  --pk-text-muted: #6c6981;
+
+  --pk-accent: #7466e4;
+  --pk-accent-soft: #eeecfc;
+  --pk-green-soft: #e5f5eb;
+  --pk-yellow-soft: #fbf4d9;
+  --pk-blue-soft: #e6effc;
+  --pk-danger: #b9382f;
+  --pk-danger-soft: #fbeae8;
+
+  --pk-radius: 12px;
+  --pk-radius-sm: 8px;
+  --pk-shadow: 0 1px 2px rgb(32 30 44 / 0.05), 0 6px 20px rgb(32 30 44 / 0.05);
+}
