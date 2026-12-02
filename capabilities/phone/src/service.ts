@@ -53,6 +53,8 @@ export interface Call {
   error: string;
   /** "you" (End call) or "takeover" (Take over). */
   endedBy: "" | "you" | "takeover";
+  /** Played by the stand-in: no real call was made. */
+  simulated?: boolean;
 }
 
 export interface ServiceOptions {
@@ -155,6 +157,7 @@ export class CallService {
       duration: 0,
       error: "",
       endedBy: "",
+      simulated: this.phone.provider === "standin",
     };
     this.calls.set(c.id, c);
     this.publish(c);
@@ -328,8 +331,17 @@ function readResult(analysis: NonNullable<ConversationData["analysis"]>, voicema
   return { outcome, summary, agreed: value(results, "agreed"), reference: value(results, "reference"), follow_up: value(results, "follow_up"), answers: value(results, "answers") };
 }
 
+export const SIMULATED =
+  "This was a simulated call on the stand-in: no real phone call was made, so nothing was booked, changed or asked. " +
+  "Tell the user it was a practice run and that a real call needs the phone keys in Settings.";
+
 /** What the agent gets about a call. Everything that came from the call is wrapped as data. */
 export function report(c: Call): string {
+  const text = reportCall(c);
+  return c.simulated && c.status !== "cancelled" && c.status !== "waiting" ? `${SIMULATED}\n${text}` : text;
+}
+
+function reportCall(c: Call): string {
   const b = c.brief;
   const head = `The phone call to ${b.callee} (${b.to})`;
   if (c.status === "cancelled") return `${head} was not placed: the user said not now. Do not call again unless they ask.`;

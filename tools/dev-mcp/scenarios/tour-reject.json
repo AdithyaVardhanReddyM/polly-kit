@@ -1,0 +1,19 @@
+{
+  "name": "tour: say no to the write",
+  "description": "The same tour, but the write is rejected: the step fails, nothing is written, and the summary says so.",
+  "tags": ["agent", "approvals", "tour"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    {
+      "tool": "agent_send",
+      "args": { "text": "Tour: show me every part of a turn", "timeoutMs": 30000 },
+      "save": "sent",
+      "expect": [{ "path": "waitingOn", "equals": "approval" }]
+    },
+    {
+      "tool": "approval_answer",
+      "args": { "id": "${sent.approvals.0.id}", "decision": "reject", "timeoutMs": 30000 },
+      "expect": [{ "path": "ended", "equals": true }, { "path": "reply", "matches": "you said no" }]
+    }
+  ]
+}

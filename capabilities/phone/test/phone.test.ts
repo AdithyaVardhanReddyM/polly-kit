@@ -1,13 +1,13 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AskCard, pickProvider, type ToolContext, type ToolDef } from "@polly-kit/capability-kit";
 import { describe, expect, it } from "vitest";
 import phone from "../capability.ts";
-import { cleanNumber } from "../src/adapter.ts";
+import { cleanNumber, writeJson } from "../src/adapter.ts";
 import { clientData, firstMessage, toBrief } from "../src/brief.ts";
 import { agentConfig, ElevenLabsPhone } from "../src/elevenlabs.ts";
-import { CallService } from "../src/service.ts";
+import { CallService, SIMULATED } from "../src/service.ts";
 import { FakePhone } from "../src/standin.ts";
 import { phoneTools } from "../src/tools.ts";
 
@@ -33,10 +33,12 @@ async function rig(answer: (card: AskCard, svc: CallService) => boolean | Promis
 describe("place_call on the stand-in", () => {
   it("asks with a phone.call card, then plays the scripted call to the end", async () => {
     const { fake, cards, ctx, tools } = await rig();
-    expect(tools.place_call!.risk).toBe("ask");
+    // The gate shows no card of its own (that would be a second one): the tool asks itself, once.
+    expect(tools.place_call!.risk).toBe("read");
     const out = await tools.place_call!.run(BRIEF, ctx);
     expect(cards).toHaveLength(1);
     expect(cards[0]!.kind).toBe("phone.call");
+    expect(fake.dialled).toHaveLength(1);
     expect(fake.dialled).toEqual(["+14155550123"]);
     expect(out.data).toMatchObject({ status: "done" });
     expect(out.text).toContain('<data source="phone call">');
@@ -48,6 +50,28 @@ describe("place_call on the stand-in", () => {
     expect(data.dynamic_variables.goal).toBe(BRIEF.goal);
     expect(data.conversation_config_override.agent.first_message).toMatch(/AI assistant/);
     expect(JSON.stringify(data.conversation_config_override)).not.toContain(BRIEF.goal);
+  });
+
+  it("asks exactly once per call, before anything dials", async () => {
+    let dialledWhenAsked = -1;
+    const { fake, cards, ctx, tools } = await rig(() => ((dialledWhenAsked = fake.dialled.length), true));
+    await tools.place_call!.run(BRIEF, ctx);
+    await tools.place_call!.run({ ...BRIEF, to: "+14155550000" }, ctx);
+    expect(cards).toHaveLength(2);
+    expect(dialledWhenAsked).toBe(1);
+    expect(fake.dialled).toHaveLength(2);
+  });
+
+  it("says plainly that a stand-in call was simulated and booked nothing", async () => {
+    const { ctx, tools } = await rig();
+    const out = await tools.place_call!.run(BRIEF, ctx);
+    expect(out.text.startsWith(SIMULATED)).toBe(true);
+    expect(out.text).toMatch(/no real phone call was made, so nothing was booked/);
+    const id = (out.data as { callId: string }).callId;
+    expect((await tools.get_call!.run({ call_id: id }, ctx)).text.startsWith(SIMULATED)).toBe(true);
+    const no = await rig(() => false);
+    const declined = await no.tools.place_call!.run(BRIEF, no.ctx);
+    expect(declined.text).not.toContain(SIMULATED);
   });
 
   it("dials the brief as edited on the card", async () => {
@@ -132,6 +156,16 @@ describe("secret screen", () => {
     const { svc } = await rig();
     const c = await svc.create("conv-1", BRIEF);
     await expect(svc.edit(c.id, { details: "CVV 999" })).rejects.toThrow(/must not carry/);
+  });
+});
+
+describe("saving", () => {
+  it("writes one path one save at a time, ending with the last value, and leaves no temp files", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cap-phone-w-"));
+    const path = join(dir, "phone", "calls.json");
+    await Promise.all(Array.from({ length: 25 }, (_, i) => writeJson(path, { n: i, pad: "x".repeat(i * 500) })));
+    expect(JSON.parse(await readFile(path, "utf8")).n).toBe(24);
+    expect(await readdir(join(dir, "phone"))).toEqual(["calls.json"]);
   });
 });
 

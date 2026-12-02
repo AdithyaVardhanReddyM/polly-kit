@@ -23,6 +23,8 @@ import { buildDigest, checkOwner, checkSection, cleanText, FileMemory, SECTION_C
 import { memoryFolder } from "./standin.ts";
 
 const PAGE = 200;
+/** Every section full is SECTION_CAP x 4 entries (240); read pages until done, never more than this. */
+const MAX_PAGES = 10;
 
 export class Mem0Memory implements MemoryAdapter {
   readonly kind = "mem0";
@@ -54,8 +56,15 @@ export class Mem0Memory implements MemoryAdapter {
   }
 
   async read(owner: string, section?: Section): Promise<Entry[]> {
-    const page = await this.client.getAll({ filters: { AND: [{ user_id: this.userId(owner) }] }, pageSize: PAGE });
-    const all = page.results.map((m) => this.toEntry(m)).filter((e): e is Entry => !!e);
+    const filters = { AND: [{ user_id: this.userId(owner) }] };
+    const found: Memory[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const r = await this.client.getAll({ filters, page, pageSize: PAGE });
+      found.push(...r.results);
+      // Follow `next`, not the page length: the platform may serve fewer than asked for.
+      if (!r.next || !r.results.length) break;
+    }
+    const all = found.map((m) => this.toEntry(m)).filter((e): e is Entry => !!e);
     return (section ? all.filter((e) => e.section === section) : all).sort((a, b) => a.t - b.t);
   }
 

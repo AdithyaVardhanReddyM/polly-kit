@@ -3,7 +3,8 @@
 // Twilio's REST API hangs up and hands over, because ElevenLabs has no call for either.
 // `FakePhone` (standin.ts) plays a scripted call so the whole flow runs with no key.
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 /** Something about a call or the setup that the user or agent can fix, said in plain words. */
@@ -138,12 +139,33 @@ export class SetupFile {
   }
 }
 
-/** Atomic JSON write (temp file, then rename), mode 0600. */
-export async function writeJson(path: string, value: unknown): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  await rename(tmp, path);
+/** The write still running for each path; the next one waits for it. */
+const writing = new Map<string, Promise<void>>();
+
+/**
+ * Atomic JSON write (a temp file of its own, then rename), mode 0600. Writes to one path run one
+ * at a time in call order, so the file always ends with the last value asked for.
+ */
+export function writeJson(path: string, value: unknown): Promise<void> {
+  const text = JSON.stringify(value, null, 2);
+  const prev = writing.get(path) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(async () => {
+    await mkdir(dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+    try {
+      await writeFile(tmp, text, { mode: 0o600 });
+      await rename(tmp, path);
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      throw err;
+    }
+  });
+  writing.set(path, next);
+  void next.then(
+    () => writing.get(path) === next && writing.delete(path),
+    () => writing.get(path) === next && writing.delete(path),
+  );
+  return next;
 }
 
 const E164 = /^\+[1-9]\d{6,14}$/;

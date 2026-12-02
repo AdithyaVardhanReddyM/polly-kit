@@ -1,4 +1,4 @@
-// The user's settings: agent, model, effort, saved keys and provider choices. One JSON file in
+// The user's settings: agent, model, effort, "ask for writes", saved keys and provider choices. One JSON file in
 // the OS app-data folder, user-only (0600 where the OS has modes), written atomically.
 // Env always wins over a saved key. Keys never leave this module except to a provider.
 
@@ -10,6 +10,8 @@ export interface Settings {
   harness?: string;
   model?: string;
   effort?: string;
+  /** Ask before app tools that write too (default off: only risky ones ask). */
+  askWrites?: boolean;
   keys: Record<string, string>;
   /** capability id -> provider id */
   providers: Record<string, string>;
@@ -53,6 +55,7 @@ export class SettingsStore {
         ...(typeof raw.harness === "string" ? { harness: raw.harness } : {}),
         ...(typeof raw.model === "string" ? { model: raw.model } : {}),
         ...(typeof raw.effort === "string" ? { effort: raw.effort } : {}),
+        ...(raw.askWrites === true ? { askWrites: true } : {}),
         keys: raw.keys && typeof raw.keys === "object" ? { ...raw.keys } : {},
         providers: raw.providers && typeof raw.providers === "object" ? { ...raw.providers } : {},
       };
@@ -62,7 +65,7 @@ export class SettingsStore {
   }
 
   private write(): void {
-    mkdirSync(dirname(this.path), { recursive: true });
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     const tmp = `${this.path}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(this.data, null, 2)}\n`, { mode: 0o600 });
     if (process.platform !== "win32") chmodSync(tmp, 0o600);
@@ -78,6 +81,9 @@ export class SettingsStore {
   get effort(): string | undefined {
     return this.data.effort;
   }
+  get askWrites(): boolean {
+    return this.data.askWrites === true;
+  }
   provider(capId: string): string | undefined {
     return this.data.providers[capId];
   }
@@ -92,13 +98,18 @@ export class SettingsStore {
     return this.data.keys[name] ? "settings" : "none";
   }
 
-  /** Applies a partial change. An empty string or null clears a value. Throws on a bad key name. */
-  update(patch: { harness?: string | null; model?: string | null; effort?: string | null; keys?: Record<string, string | null>; providers?: Record<string, string | null> }): void {
+  /** Applies a partial change. Undefined leaves a value as it is; an empty string, null or false
+   * clears it. Throws on a bad key name. */
+  update(patch: { harness?: string | null; model?: string | null; effort?: string | null; askWrites?: boolean | null; keys?: Record<string, string | null>; providers?: Record<string, string | null> }): void {
     for (const f of ["harness", "model", "effort"] as const) {
-      if (!(f in patch)) continue;
+      if (patch[f] === undefined) continue; // not in this change
       const v = patch[f];
       if (v) this.data[f] = v;
       else delete this.data[f];
+    }
+    if (patch.askWrites !== undefined) {
+      if (patch.askWrites === true) this.data.askWrites = true;
+      else delete this.data.askWrites;
     }
     for (const [name, value] of Object.entries(patch.keys ?? {})) {
       if (!KEY_NAME.test(name)) throw new Error(`${name} is not a key name.`);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { asData, type AskCard, type ToolContext, type ToolDef, type ToolResult } from "@polly-kit/capability-kit";
-import { outline, unknownRef, type BrowserAdapter, type PageInfo, type SnapshotNode } from "./adapter.ts";
-import { classify, dangerWord, isEnter } from "./risk.ts";
+import { outline, unknownRef, type BrowserAdapter, type Focused, type PageInfo, type SnapshotNode } from "./adapter.ts";
+import { classify, dangerWord, isEnter, privateHost } from "./risk.ts";
 
 const ref = z.string().regex(/^e\d+$/, "a ref like e12 from browser_snapshot");
 
@@ -17,6 +17,16 @@ const label = (n: SnapshotNode) => `${n.role}${n.name ? ` "${n.name}"` : ""}`;
 
 const DECLINED: ToolResult = { text: "Not done: the user declined. Do not try this action again unless the user asks for it." };
 
+/** Why Enter on the focused element asks, for the card. */
+function pressWhy(f: Focused | undefined): string {
+  const own = dangerWord(f?.name ?? "");
+  if (own) return `The label has the word "${own}".`;
+  const sub = dangerWord(f?.submitLabel ?? "");
+  if (sub) return `Enter here presses the form's "${f?.submitLabel}" button.`;
+  if (f?.submitLabel === undefined) return "Enter here may send what was typed.";
+  return "Enter here submits a form whose button has no label.";
+}
+
 async function gate(ctx: ToolContext, risky: boolean, card: AskCard): Promise<boolean> {
   return !risky || (await ctx.ask({ kind: "browser.action", ...card }));
 }
@@ -27,7 +37,9 @@ export function browserTools(b: BrowserAdapter): ToolDef[] {
       name: "browser_open",
       description: "Open a URL in this conversation's browser tab (opens the tab if needed). Then call browser_snapshot to read the page.",
       input: z.object({ url: z.string().min(1).max(4096) }),
-      risk: "read",
+      // Local Chrome runs on the user's computer, so it reaches their localhost and home or
+      // office network: opening one of those asks. A cloud browser cannot reach them.
+      risk: ({ url }: { url: string }) => (b.provider === "local" && privateHost(url) ? "ask" : "read"),
       async run({ url }, ctx) {
         return { text: `Opened.\n${page(await b.open(ctx.conversationId, url))}` };
       },
@@ -50,9 +62,9 @@ export function browserTools(b: BrowserAdapter): ToolDef[] {
       async run({ ref }, ctx) {
         const n = (await b.describe(ctx.conversationId, ref)) ?? unknownRef(ref);
         const word = dangerWord(n.name);
-        const ok = await gate(ctx, classify({ op: "click", label: n.name }) === "ask", {
+        const ok = await gate(ctx, classify({ op: "click", label: n.name, role: n.role, inForm: n.inForm }) === "ask", {
           title: `Click ${label(n)}?`,
-          detail: `The label has the word "${word}". Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
+          detail: `${word ? `The label has the word "${word}".` : "It has no label and sits in a form, so it may submit it."} Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
           data: { op: "click", ref, role: n.role, name: n.name, url: b.view(ctx.conversationId)?.url },
         });
         if (!ok) return DECLINED;
@@ -61,14 +73,14 @@ export function browserTools(b: BrowserAdapter): ToolDef[] {
     }),
     def({
       name: "browser_type",
-      description: "Replace the text in a field by its ref from the last snapshot. Typing into a password field asks the user first.",
+      description: "Replace the text in a field by its ref from the last snapshot. Typing into a password, card number, security code or id number field asks the user first.",
       input: z.object({ ref, text: z.string().max(10_000) }),
       risk: "write",
       async run({ ref, text }, ctx) {
         const n = (await b.describe(ctx.conversationId, ref)) ?? unknownRef(ref);
-        const ok = await gate(ctx, classify({ op: "type", kind: n.kind }) === "ask", {
-          title: `Type into the password field${n.name ? ` "${n.name}"` : ""}?`,
-          detail: `The text is not shown here. Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
+        const ok = await gate(ctx, classify({ op: "type", kind: n.kind, label: n.name, hints: n.hints }) === "ask", {
+          title: n.kind === "password" ? `Type into the password field${n.name ? ` "${n.name}"` : ""}?` : `Type into the field${n.name ? ` "${n.name}"` : ""}?`,
+          detail: `${n.kind === "password" ? "" : "It looks like a card number, security code, password or id number field. "}The text is not shown here. Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
           data: { op: "type", ref, role: n.role, name: n.name, kind: n.kind, url: b.view(ctx.conversationId)?.url },
         });
         if (!ok) return DECLINED;
@@ -77,15 +89,17 @@ export function browserTools(b: BrowserAdapter): ToolDef[] {
     }),
     def({
       name: "browser_press",
-      description: "Press a key on the focused element, e.g. Enter, Tab, Escape, ArrowDown. Enter on a send, pay, delete or submit button asks the user first.",
+      description:
+        "Press a key on the focused element, e.g. Enter, Tab, Escape, ArrowDown. Enter that would send, pay, delete or submit " +
+        "(on such a button, or in a form whose submit button says so) asks the user first.",
       input: z.object({ key: z.string().min(1).max(40) }),
       risk: "write",
       async run({ key }, ctx) {
         const f = isEnter(key) ? await b.focused(ctx.conversationId) : undefined;
-        const ok = await gate(ctx, classify({ op: "press", key, label: f?.name }) === "ask", {
+        const ok = await gate(ctx, classify({ op: "press", key, label: f?.name, submits: f?.submits, submitLabel: f?.submitLabel }) === "ask", {
           title: `Press ${key} on "${f?.name ?? ""}"?`,
-          detail: `The label has the word "${dangerWord(f?.name ?? "")}". Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
-          data: { op: "press", key, name: f?.name, url: b.view(ctx.conversationId)?.url },
+          detail: `${pressWhy(f)} Page: ${b.view(ctx.conversationId)?.url ?? ""}`,
+          data: { op: "press", key, name: f?.name, submit: f?.submitLabel, url: b.view(ctx.conversationId)?.url },
         });
         if (!ok) return DECLINED;
         return { text: `Pressed ${key}.\n${page(await b.press(ctx.conversationId, key))}` };

@@ -18,7 +18,7 @@ describe("harnessEnv", () => {
   };
   const secretNames = ["DAYTONA_API_KEY", "COMPOSIO_API_KEY"];
 
-  it("holds no declared secret and no stray provider key", () => {
+  it("holds no declared secret and no other harness's key", () => {
     for (const h of HARNESSES) {
       const env = harnessEnv(h, { base, secretNames });
       const values = Object.values(env).join("\n");
@@ -26,15 +26,46 @@ describe("harnessEnv", () => {
       expect(env.UNRELATED).toBe("kept");
       expect(env.HOME).toBe("/home/u");
     }
-    expect(harnessEnv(claude, { base, secretNames }).ANTHROPIC_API_KEY).toBeUndefined();
-    expect(harnessEnv(claude, { base, secretNames }).ANTHROPIC_BASE_URL).toBeUndefined();
-    // Kiro signs in with an account; it has no provider vars to clear.
-    expect(harnessEnv(kiro, { base, secretNames }).ANTHROPIC_API_KEY).toBe("stray-exported-key");
+    // Kiro signs in with an account: an exported Anthropic key is someone else's.
+    expect(harnessEnv(kiro, { base, secretNames }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(harnessEnv(findHarness("codex")!, { base, secretNames }).ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("keeps the harness's own inherited sign-in when no key is chosen", () => {
+    const env = harnessEnv(claude, { base, secretNames });
+    expect(env.ANTHROPIC_API_KEY).toBe("stray-exported-key");
+    expect(env.ANTHROPIC_BASE_URL).toBe("https://stray.example");
+    const gemini = harnessEnv(findHarness("gemini")!, { base: { ...base, GEMINI_API_KEY: "g", OPENAI_API_KEY: "o" }, secretNames: ["GEMINI_API_KEY", "OPENAI_API_KEY"] });
+    expect(gemini.GEMINI_API_KEY).toBe("g");
+    expect(gemini.OPENAI_API_KEY).toBeUndefined();
+  });
+
+  it("drops anything named like a credential, whoever declared it", () => {
+    const leaky = {
+      PATH: "/usr/bin",
+      STRIPE_SECRET: "s1",
+      GITHUB_TOKEN: "s2",
+      SOME_SERVICE_API_KEY: "s3",
+      TWILIO_ACCOUNT_SID: "s4",
+      DB_PASSWORD: "s5",
+      AWS_SECRET_ACCESS_KEY: "s6",
+      lower_case_token: "s7",
+      STRIPE_PUBLISHABLE_KEY: "pk_public",
+      JWT_PUBLIC_KEY: "public",
+      KEYBOARD_LAYOUT: "us",
+      TOKENIZER_DIR: "/t",
+    };
+    for (const h of HARNESSES) {
+      const env = harnessEnv(h, { base: leaky });
+      for (const v of ["s1", "s2", "s3", "s4", "s5", "s6", "s7"]) expect(Object.values(env)).not.toContain(v);
+      expect(env).toMatchObject({ STRIPE_PUBLISHABLE_KEY: "pk_public", JWT_PUBLIC_KEY: "public", KEYBOARD_LAYOUT: "us", TOKENIZER_DIR: "/t" });
+    }
   });
 
   it("sets the chosen provider key and its fixed vars", () => {
     const env = harnessEnv(claude, { base, secretNames, chosenKey: { provider: "anthropic", value: "chosen" } });
     expect(env.ANTHROPIC_API_KEY).toBe("chosen");
+    expect(env.ANTHROPIC_BASE_URL).toBeUndefined();
     const goose = harnessEnv(findHarness("goose")!, { base, chosenKey: { provider: "openai", value: "k" } });
     expect(goose).toMatchObject({ OPENAI_API_KEY: "k", GOOSE_PROVIDER: "openai" });
     expect(() => harnessEnv(kiro, { base, chosenKey: { provider: "x", value: "k" } })).toThrow();

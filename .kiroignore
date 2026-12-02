@@ -1,0 +1,18 @@
+# Files the agent must not read (https://kiro.dev/docs/kiroignore.md). Keys and secrets stay with
+# the owner: .env files, private keys and certificates, and the app's settings file, which holds
+# provider keys and lives in a data folder (APP_DATA_DIR, or a dev run's data/ under
+# tools/dev-mcp/.runs/).
+
+# Environment files; the template with key names only stays readable.
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# The app's settings file in any data folder (run folders stay readable: screenshots, logs)
+**/data/settings.json

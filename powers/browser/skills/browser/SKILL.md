@@ -1,6 +1,6 @@
 ---
 name: "browser"
-description: "Work on the polly-kit browser capability: the BrowserAdapter (open, accessibility snapshot with refs e1..eN, click, type, press, scroll, back, screenshot, close), the stand-in pages, Browserbase over CDP and local Chrome through playwright-core, the password and danger-word risk table, and how to add a provider or test it. Use when changing capabilities/browser or adding a browser provider."
+description: "Work on the polly-kit browser capability: the BrowserAdapter (open, accessibility snapshot with refs e1..eN, click, type, press, scroll, back, screenshot, close), the stand-in pages, Browserbase over CDP and local Chrome through playwright-core, the password, sensitive-field, danger-word and private-host risk table, and how to add a provider or test it. Use when changing capabilities/browser or adding a browser provider."
 license: "MIT"
 metadata:
   version: "0.1.0"
@@ -59,15 +59,26 @@ checkout would launch Chrome on first use. `APP_BROWSER_HEADLESS=1` runs it head
 
 | Action | Risk |
 | --- | --- |
-| type into a `password` field | ask |
-| click on a label with send, pay, buy, purchase, delete, remove, submit, publish, order, checkout, transfer (whole words, any case) | ask |
-| Enter / NumpadEnter while such an element has focus | ask |
+| type into a `password` field, or one whose label or attributes look like a card number, security code (CVC), password or SSN | ask |
+| click on a label with a danger word (`DANGER_WORDS`, any case, with forms like "payment", "booking", "resend", "sign up") | ask |
+| click on an unlabeled button, link or menu item inside a form | ask |
+| Enter / NumpadEnter on an element whose label has a danger word | ask |
+| Enter in a text input, textarea or editable area inside a form: the form's submit button decides (danger word, missing or unlabeled: ask) | ask or write |
+| Enter in a textarea or editable area with no form | ask |
+| open a localhost or private-network address with local Chrome | ask |
 | anything else that changes the page (click, type, press) | write |
-| open, snapshot, scroll, back, screenshot | read |
+| open (otherwise), snapshot, scroll, back, screenshot | read |
+
+The danger words are pay, checkout, purchase, order, buy, confirm, submit, send, post, publish,
+book, reserve, reply, share, place, delete, remove, transfer, subscribe, sign, agree and accept.
+Whole words only, so "Sender", "Ordering guide" and "Bookmark" stay plain; "Sign in", "Sign out"
+and "Sign on" are navigation.
 
 The gate's per-call `risk(input)` only sees the tool input, not the conversation, so it cannot
 look up what a ref points at. Click, type and press are declared `write` and call `ctx.ask`
-themselves when the table says ask. With "ask for writes" on, a risky click asks twice.
+themselves when the table says ask. `browser_open` is the exception: its `risk(input)` reads the
+URL and says ask for a private host when the provider is `local` (a cloud browser cannot reach
+those). With Settings › Safety › "Ask before every change" on, a risky click asks twice.
 
 ## Traps
 
@@ -79,8 +90,8 @@ themselves when the table says ask. With "ask for writes" on, a risky click asks
 - Creating a new context on Browserbase loses the session's settings; reuse the default one.
 - Playwright refs go stale after navigation; the tools tell the agent to snapshot again.
 - Enterprise Chrome policies can block Playwright from driving the installed Chrome.
-- Enter in a plain field of a form whose submit button says "Pay" is only a write
-  (shortcut noted in `risk.ts`).
+- Enter in a plain field of a form presses the form's submit button, so it asks when that
+  button says "Pay" or has no label, even though the field itself is harmless.
 
 ## Add a provider
 
@@ -101,5 +112,7 @@ APP_TEST_LOCAL_BROWSER=1 pnpm vitest --run capabilities/browser/test/local.test.
 ```
 
 The stand-in serves `https://standin.test/search`, `/results?q=`, `/form`, `/done`, `/list`,
-`/item/<n>`, `/long` (300 rows, for the node cap); any other URL opens its home page.
+`/item/<n>`, `/long` (300 rows, for the node cap), `/checkout` (card fields and a "Pay now"
+button), `/chat` (a textarea with no form) and `/subscribe` (a form whose submit button has no
+label); any other URL opens its home page.
 Tests never create a Browserbase session.

@@ -21,6 +21,8 @@
 //   hang           ignores cancel (for the kill-after-grace path)
 //   apptool <name> [json]  asks permission for `mcp__app__<name>`, then calls that tool on the
 //                  stdio MCP server named "app" from session/new and replies with its text
+// It can load a session (`session/load`): any id starting "fake-" loads (it remembers nothing, and
+// replays one line of history, which a client must not show again); any other id is refused.
 // It offers `model` (fast-1, deep-2) and `effort` (low, medium, high) config options and two
 // session modes (plan, build), like real harnesses do.
 
@@ -56,7 +58,7 @@ function main(): void {
     .agent({ name: "fake-agent" })
     .onRequest(acp.methods.agent.initialize, (ctx) => ({
       protocolVersion: Math.min(ctx.params.protocolVersion, acp.PROTOCOL_VERSION),
-      agentCapabilities: { promptCapabilities: { image: true } },
+      agentCapabilities: { promptCapabilities: { image: true }, loadSession: true },
       agentInfo: { name: "fake-agent", title: "Fake agent", version: "1.0.0" },
       authMethods: [],
     }))
@@ -65,6 +67,16 @@ function main(): void {
       servers.set(`fake-${process.pid}-${n}`, ctx.params.mcpServers ?? []);
       return {
         sessionId: `fake-${process.pid}-${n}`,
+        configOptions: options(),
+        modes: { currentModeId: mode, availableModes: [{ id: "plan", name: "Plan" }, { id: "build", name: "Build" }] },
+      };
+    })
+    .onRequest(acp.methods.agent.session.load, async (ctx) => {
+      const sessionId = ctx.params.sessionId;
+      if (!sessionId.startsWith("fake-")) throw acp.RequestError.resourceNotFound(sessionId);
+      servers.set(sessionId, ctx.params.mcpServers ?? []);
+      await ctx.client.notify(acp.methods.client.session.update, { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "(replayed history)" } } });
+      return {
         configOptions: options(),
         modes: { currentModeId: mode, availableModes: [{ id: "plan", name: "Plan" }, { id: "build", name: "Build" }] },
       };
@@ -101,7 +113,8 @@ function main(): void {
       const arg = rest.join(" ").trim();
       const tid = (): string => `t-${Math.random().toString(36).slice(2, 8)}`;
 
-      switch (word.toLowerCase()) {
+      // The first word picks the script; trailing punctuation is ignored ("Tour: ..." plays tour).
+      switch (word.toLowerCase().replace(/[^a-z]/g, "")) {
         case "think":
           await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Thinking it " } });
           await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "over." } });
@@ -156,6 +169,73 @@ function main(): void {
             ...(allowed ? { content: [{ type: "diff" as const, path, oldText: null, newText: "hello\nworld\n" }] } : {}),
           });
           await say(allowed ? `Wrote ${path}.` : `Did not write ${path}.`);
+          break;
+        }
+        case "tour": {
+          // Every part of a turn in one: thinking, a plan that moves, a read, a command, an edit
+          // that asks first, and a reply with a table. Paced so a person can watch it.
+          const pace = (): Promise<void> => sleep(arg === "fast" ? 0 : 260);
+          const tourPlan = (stage: number): acp.PlanEntry[] => [
+            { content: "Look around the project", priority: "high", status: stage > 0 ? "completed" : "in_progress" },
+            { content: "Write a short note", priority: "high", status: stage > 1 ? "completed" : stage === 1 ? "in_progress" : "pending" },
+            { content: "Sum up what changed", priority: "medium", status: stage > 2 ? "completed" : stage === 2 ? "in_progress" : "pending" },
+          ];
+          for (const t of ["A quick tour. ", "Plan first, then look at the files, ", "then write a note: writing asks before it happens."]) {
+            await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: t } });
+            await pace();
+          }
+          await update({ sessionUpdate: "plan", entries: tourPlan(0) });
+          await pace();
+          const read = tid();
+          await update({ sessionUpdate: "tool_call", toolCallId: read, title: "Read package.json", kind: "read", status: "in_progress", locations: [{ path: "package.json" }] });
+          await pace();
+          await update({ sessionUpdate: "tool_call_update", toolCallId: read, status: "completed", content: [{ type: "content", content: { type: "text", text: '{ "name": "my-app", "private": true }' } }] });
+          const ls = tid();
+          await update({ sessionUpdate: "tool_call", toolCallId: ls, title: "List files", kind: "execute", status: "in_progress", rawInput: { command: ["ls", "-1"] } });
+          await pace();
+          await update({
+            sessionUpdate: "tool_call_update",
+            toolCallId: ls,
+            status: "completed",
+            content: [{ type: "content", content: { type: "text", text: "```\nREADME.md\napp.config.ts\napps\ncapabilities\npackages\n```" } }],
+          });
+          await update({ sessionUpdate: "plan", entries: tourPlan(1) });
+          const note = tid();
+          const path = "NOTES.md";
+          await update({ sessionUpdate: "tool_call", toolCallId: note, title: `Write ${path}`, kind: "edit", status: "pending", locations: [{ path }] });
+          const answer = await client.request(acp.methods.client.session.requestPermission, {
+            sessionId,
+            toolCall: { toolCallId: note, title: `Write ${path}`, kind: "edit", rawInput: { path, lines: 3 } },
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "allow-always", name: "Always allow", kind: "allow_always" },
+              { optionId: "reject", name: "Reject", kind: "reject_once" },
+            ],
+          });
+          if (answer.outcome.outcome === "cancelled") {
+            await update({ sessionUpdate: "tool_call_update", toolCallId: note, status: "failed" });
+            return { stopReason: "cancelled" };
+          }
+          const wrote = answer.outcome.optionId !== "reject";
+          await update({
+            sessionUpdate: "tool_call_update",
+            toolCallId: note,
+            status: wrote ? "completed" : "failed",
+            ...(wrote ? { content: [{ type: "diff" as const, path, oldText: null, newText: "# Notes\n\n- The agent is your own CLI, over ACP.\n- Risky steps ask first.\n" }] } : {}),
+          });
+          await update({ sessionUpdate: "plan", entries: tourPlan(2) });
+          await pace();
+          await update({ sessionUpdate: "plan", entries: tourPlan(3) });
+          await say(
+            [
+              "Done. Here is the tour in one table:\n\n",
+              "| Step | What happened |\n| --- | --- |\n",
+              "| Read `package.json` | a private workspace |\n",
+              "| Listed files | 5 entries |\n",
+              wrote ? `| Wrote \`${path}\` | 4 lines, after you allowed it |\n\n` : `| Skipped \`${path}\` | you said no |\n\n`,
+              "Each part alone: **plan**, **tool**, **write**, **think**, or **slow** and then Stop.",
+            ].join(""),
+          );
           break;
         }
         case "dangle":

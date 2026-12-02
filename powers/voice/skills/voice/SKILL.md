@@ -29,6 +29,7 @@ The server calls `routes(router, adapter, services)` with its `CapabilityService
 
 - `sendToAgent(conversationId, text)`: like `POST /messages`; resolves once queued.
 - `status(conversationId)`: state, step, last reply (clipped), waiting approvals as `id: title (options: ...)`.
+- `waiting(conversationId)`: the waiting approvals as data (`id`, `source`, `card`, `data`, `options`), for deciding what voice may answer.
 - `answer(approvalId, decision, conversationId)` and `cancel(conversationId)`.
 
 - `answer` gets an approval id from the voice model. The server must check that the approval is waiting and belongs to `conversationId`.
@@ -40,10 +41,19 @@ The server calls `routes(router, adapter, services)` with its `CapabilityService
 | --- | --- | --- |
 | `tell_agent {instruction}` | `sendToAgent` | "Passed to the agent. Its reply comes later." |
 | `check_work {}` | `status` | the status wrapped with `asData` |
-| `answer {approval_id, decision}` | `answer` | "Answered." |
+| `answer {approval_id, decision}` | `answer` | "Answered.", or `ON_SCREEN` when the voice may not answer it |
 | `stop_work {}` | `cancel` | "Stopped." (the instructions make it confirm first) |
 
 A failing bridge call gives fixed words, never the error text.
+
+`answer` reads the conversation's waiting approvals as data (`services.waiting`: id, source,
+`card`, `data`) and checks `voiceMayAnswer`. An id that isn't waiting gets "not waiting any
+more". "deny" always goes through. Any other decision is refused for `phone.call`,
+`browser.action`, `integrations.connect`, `integrations.run` unless its `data.class` is `read` or
+`write`, the gate's `tool.<name>` card for `place_call`, `app_run` and `browser_*`, and any card
+`src/session.ts` doesn't know. Harness asks and other `tool.<name>` cards may be answered.
+Titles are never used: a page or a model can shape a title. The voice tells the user the
+refused ones are waiting on screen.
 
 ## Traps (from Polly)
 

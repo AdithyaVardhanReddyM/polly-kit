@@ -8,7 +8,7 @@
     "app-dev": {
       "command": "pnpm",
       "args": ["--dir", "tools/dev-mcp", "start"],
-      "env": { "APP_REPO_ROOT": "." },
+      "env": { "APP_REPO_ROOT": ".", "APP_DEV_STANDINS_ONLY": "1" },
       "timeout": 120000
     }
   }

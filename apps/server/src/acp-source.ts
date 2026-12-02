@@ -2,7 +2,7 @@
 // that wait on the user, from the harness (session/request_permission) and from the app's own
 // tool gate. The hub owns the conversation; this file owns the agent processes.
 
-import { ConversationRunner, pickOption, type TurnSetup } from "@polly-kit/acp";
+import { ConversationRunner, pickOption, RUN_TAG, type TurnSetup } from "@polly-kit/acp";
 import type { AskCard } from "@polly-kit/capability-kit";
 import type { Approval, ApprovalOption, SessionEvent } from "@polly-kit/agui";
 import type { EventSource } from "./hub.ts";
@@ -22,6 +22,25 @@ export function appToolOf(title: string, kind: string | null | undefined, known:
   if (kind && NEVER.has(kind)) return null;
   const name = IDENTITY.exec(title.trim())?.[1];
   return name && known(name) ? name : null;
+}
+
+/** A tool call as its `tool_call` first showed it: title and kind. */
+export interface SeenCall {
+  title: string;
+  kind: string | null;
+}
+
+/**
+ * The app tool a harness permission ask is for, from structured identity only (an ask that
+ * matches is answered by the app without the user, so a title the model can shape is not enough):
+ * the harness's own `_meta` tool name when it gives one; otherwise a plain ("other") ask for a
+ * tool call already seen whose first title was the app tool's MCP name.
+ */
+export function ownAppTool(data: { kind?: string | null; toolName?: string }, seen: SeenCall | undefined, known: (name: string) => boolean): string | null {
+  if (data.toolName) return appToolOf(data.toolName, data.kind, known);
+  const plain = (k: string | null | undefined) => k == null || k === "other";
+  if (!plain(data.kind) || !seen || !plain(seen.kind)) return null;
+  return appToolOf(seen.title, seen.kind, known);
 }
 
 const APP_OPTIONS: ApprovalOption[] = [
@@ -61,6 +80,14 @@ export class AcpSource implements EventSource {
   private readonly appSteps = new Map<string, string>();
   /** The session's own stop reason per conversation, handed back to the hub. */
   private readonly lastStop = new Map<string, string>();
+  /** Conversations whose running turn was cancelled. */
+  private readonly cancelled = new Set<string>();
+  /** Tool calls as first seen, per conversation: step id -> title and kind. */
+  private readonly seenCalls = new Map<string, Map<string, SeenCall>>();
+  /** The harness session each conversation last ran on (saved, to load again after a restart). */
+  private readonly sessions = new Map<string, { harness: string; sessionId: string }>();
+  /** Conversations restored from disk whose runner is not made yet. */
+  private readonly restored = new Map<string, { harness?: string; sessionId?: string }>();
 
   constructor(private readonly opts: AcpSourceOptions) {}
 
@@ -74,6 +101,11 @@ export class AcpSource implements EventSource {
         approve: (a, signal) => this.approveHarness(a, signal),
         ...(this.opts.session ? { session: this.opts.session } : {}),
       });
+      const from = this.restored.get(id);
+      if (from) {
+        this.restored.delete(id);
+        r.restore(from);
+      }
       this.runners.set(id, r);
     }
     return r;
@@ -92,6 +124,9 @@ export class AcpSource implements EventSource {
         return;
       }
       if (item.type === "step" && item.kind === "tool") {
+        const calls = this.seenCalls.get(id) ?? new Map<string, SeenCall>();
+        this.seenCalls.set(id, calls);
+        if (!calls.has(item.id)) calls.set(item.id, { title: item.title, kind: item.tool ?? null });
         const name = this.appSteps.get(item.id) ?? appToolOf(item.title, item.tool, this.opts.isAppTool);
         if (name) {
           // The step keeps the app tool's own name, so a capability's renderer draws it.
@@ -116,8 +151,9 @@ export class AcpSource implements EventSource {
   }
 
   private isOwnAsk(a: Approval): boolean {
-    const data = (a.data ?? {}) as { kind?: string | null; toolName?: string };
-    return appToolOf(data.toolName || a.title, data.kind, this.opts.isAppTool) !== null;
+    const data = (a.data ?? {}) as { kind?: string | null; toolName?: string; toolCallId?: string };
+    const seen = data.toolCallId ? this.seenCalls.get(a.conversationId)?.get(`tool-${data.toolCallId}`) : undefined;
+    return ownAppTool(data, seen, this.opts.isAppTool) !== null;
   }
 
   private park(a: Approval, signal: AbortSignal): Promise<string | null> {
@@ -137,7 +173,7 @@ export class AcpSource implements EventSource {
     appSeq += 1;
     const approval: Approval = {
       type: "approval",
-      id: `apr-app-${appSeq}`,
+      id: `apr-app-${RUN_TAG}${appSeq}`,
       conversationId,
       source: "app",
       title: card.title,
@@ -163,12 +199,40 @@ export class AcpSource implements EventSource {
 
   async prompt(id: string, text: string): Promise<string | undefined> {
     this.lastStop.delete(id);
-    const setup = await this.opts.setup(id);
-    await this.runner(id).send(text, setup);
-    return this.lastStop.get(id);
+    this.cancelled.delete(id);
+    try {
+      const setup = await this.opts.setup(id);
+      await this.runner(id).send(text, setup);
+    } finally {
+      this.endAppAsks(id);
+      const s = this.runners.get(id)?.current;
+      if (s?.sessionId) this.sessions.set(id, { harness: s.harness.id, sessionId: s.sessionId });
+    }
+    // A turn cancelled before the session answered (a slow start) has no stop reason of its own.
+    return this.lastStop.get(id) ?? (this.cancelled.has(id) ? "cancelled" : undefined);
+  }
+
+  /** A conversation saved before a restart: its next turn loads `session` when the harness can,
+   * else starts fresh with a note saying so. */
+  restore(id: string, session?: { harness: string; sessionId: string }): void {
+    this.restored.set(id, session ?? {});
+    if (session) this.sessions.set(id, session);
+  }
+
+  /** The harness session the conversation last ran on, if any. */
+  sessionOf(id: string): { harness: string; sessionId: string } | undefined {
+    return this.sessions.get(id);
+  }
+
+  /** The turn is over, however it ended: the conversation's app tool calls end with it, and
+   * their asks still on screen answer cancelled, so a late Allow never runs a tool. */
+  private endAppAsks(id: string): void {
+    this.opts.cancelTools(id);
+    for (const w of [...this.waiting.values()]) if (w.approval.conversationId === id && w.approval.source === "app") w.resolve(null);
   }
 
   cancel(id: string): void {
+    this.cancelled.add(id);
     this.opts.cancelTools(id);
     for (const w of [...this.waiting.values()]) if (w.approval.conversationId === id) w.resolve(null);
     void this.runners.get(id)?.cancel();
@@ -184,6 +248,11 @@ export class AcpSource implements EventSource {
 
   remove(id: string): void {
     this.cancel(id);
+    this.seenCalls.delete(id);
+    this.sessions.delete(id);
+    this.restored.delete(id);
+    this.lastStop.delete(id);
+    this.cancelled.delete(id);
     const r = this.runners.get(id);
     this.runners.delete(id);
     void r?.dispose();

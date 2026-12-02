@@ -41,7 +41,7 @@ export interface ApprovalOption { id: string; label: string; kind: "allow_once" 
 
 export interface Approval {
   type: "approval";
-  id: string; // "apr-<n>"
+  id: string; // "apr-<run tag><n>", unique across restarts
   conversationId: string;
   source: "harness" | "app"; // a harness permission ask, or an app tool gate
   title: string;

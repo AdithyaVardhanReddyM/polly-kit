@@ -47,8 +47,40 @@ describe("classify", () => {
     ["notes", "", [], "ask"],
     ["github", "githubListRepos", [], "read"],
     ["calendar", "CALENDAR_BOOK_ROOM", [], "ask"],
+    // who can see or reach something
+    ["github", "GITHUB_ADD_A_REPOSITORY_COLLABORATOR", [], "ask"],
+    ["github", "GITHUB_ADD_A_REPOSITORY_COLLABORATOR", ["createHint"], "ask"],
+    ["github", "GITHUB_UPDATE_A_REPOSITORY", ["updateHint"], "ask"],
+    ["github", "GITHUB_CREATE_AN_ISSUE_COMMENT", ["createHint"], "ask"],
+    ["github", "GITHUB_CREATE_AN_ISSUE", ["createHint"], "write"],
+    ["github", "GITHUB_LIST_REPOSITORY_COLLABORATORS", [], "read"],
+    ["github", "GITHUB_LIST_ISSUE_COMMENTS", ["readOnlyHint"], "read"],
+    ["github", "GITHUB_REPOSITORY_COLLABORATORS", ["readOnlyHint"], "read"],
+    ["slack", "SLACK_INVITE_USERS_TO_A_CHANNEL", [], "ask"],
+    ["notion", "NOTION_CREATE_COMMENT", [], "ask"],
+    ["notion", "NOTION_COMMENT_ON_PAGE", [], "ask"],
+    ["googledrive", "GOOGLEDRIVE_ADD_FILE_SHARING_PREFERENCE", [], "ask"],
+    ["googledrive", "GOOGLEDRIVE_UPDATE_PERMISSIONS", [], "ask"],
+    ["linkedin", "LINKEDIN_CREATE_LINKED_IN_POST", ["createHint"], "ask"],
+    ["twitter", "TWITTER_CREATION_OF_A_POST", [], "ask"],
+    ["slack", "SLACK_ADD_MEMBER_TO_GROUP", [], "ask"],
+    ["github", "GITHUB_SET_REPOSITORY_VISIBILITY", [], "ask"],
+    ["notes", "NOTES_GRANT_ACCESS", [], "ask"],
+    ["googlecalendar", "GOOGLECALENDAR_CREATE_EVENT", ["createHint"], "write"],
   ];
   it.each(table)("%s %s %j -> %s", (app, action, hints, want) => expect(classify(app, action, hints)).toBe(want));
+
+  it("asks when the call's arguments invite people or change who can see something", () => {
+    const create = (args: unknown) => classify("googlecalendar", "GOOGLECALENDAR_CREATE_EVENT", ["createHint"], args);
+    expect(create({ summary: "Lunch", start_datetime: "2026-12-03T12:00" })).toBe("write");
+    expect(create({ summary: "Lunch", attendees: ["sam@example.com"] })).toBe("ask");
+    expect(create({ summary: "Lunch", attendees: [] })).toBe("write");
+    expect(create({ event: { send_updates: "all" } })).toBe("ask");
+    expect(classify("notes", "NOTES_UPDATE_NOTE", [], { title: "x", visibility: "public" })).toBe("ask");
+    expect(classify("notes", "NOTES_UPDATE_NOTE", [], { title: "x", is_private: false })).toBe("ask");
+    // A read stays a read whatever its filters say.
+    expect(classify("github", "GITHUB_LIST_REPOS", [], { visibility: "public" })).toBe("read");
+  });
 });
 
 describe("grants", () => {
@@ -114,6 +146,19 @@ describe("grants", () => {
       expect(x.cards).toHaveLength(1);
     }
     expect(acc.grants.list()).toHaveLength(1);
+  });
+
+  it("a write grant does not cover a call whose arguments share or invite", async () => {
+    const a = createStandin({ keys: {}, dataDir: dir, installId: "i1" });
+    const t = tools(a);
+    accessFor(a).grants.add("notes", "write", "always");
+    const quiet = ctx(() => true);
+    await t.run({ app: "notes", action: "NOTES_UPDATE_NOTE", args: { id: "n1", text: "x" } }, quiet.c);
+    expect(quiet.cards).toHaveLength(0);
+    const asked = ctx(() => false);
+    await expect(t.run({ app: "notes", action: "NOTES_UPDATE_NOTE", args: { id: "n1", text: "x", visibility: "public" } }, asked.c)).rejects.toThrow(/said no/);
+    expect(asked.cards).toHaveLength(1);
+    expect((asked.cards[0]!.data as { class: string }).class).toBe("ask");
   });
 
   it("a no is final for a minute", async () => {

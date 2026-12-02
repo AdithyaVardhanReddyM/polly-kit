@@ -2,7 +2,7 @@
 
 ## Introduction
 
-An open-source (MIT) starter template for apps built on top of the coding-agent CLIs people already have, driven over ACP and shown through AG-UI. Typical apps: AI video editors, image editors, design canvases, voice assistants, ops tools. The template is the runnable form of what building Polly (`~/Developer/polly-app`) taught: the `acp-app-kit` Power, `harness_env()`, the ACP session and permission handling, the headless CopilotKit chat, the capability pattern (one interface, a stand-in, one file per real provider), the per-call approval gates, `polly-dev` and the Kiro setup.
+An open-source (MIT) starter template for apps built on top of the coding-agent CLIs people already have, driven over ACP and shown through AG-UI. Typical apps: AI video editors, image editors, design canvases, voice assistants, ops tools. The template is the runnable form of what building Polly taught: the `acp-app-kit` Power, `harness_env()`, the ACP session and permission handling, the headless CopilotKit chat, the capability pattern (one interface, a stand-in, one file per real provider), the per-call approval gates, `polly-dev` and the Kiro setup.
 
 It is Kiro-first:
 - Kiro sets it up: a first-run chat fills in the product and tech steering, picks capabilities and writes the first spec for the user's app.
@@ -12,7 +12,7 @@ It is Kiro-first:
 
 Out of scope: example apps; a hosted backend or accounts; app-store builds (Mac App Store, Microsoft Store); a mobile shell; ACP v2 (preview); any agent loop or model call inside the app itself (the harness is the agent; voice models are the one exception, and they only talk).
 
-Name: **polly-kit**. Repo: `~/Developer/polly-kit`, its own git repo next to `polly-app`. Package scope `@polly-kit/*`.
+Name: **polly-kit**. Repo: its own git repo, separate from Polly's. Package scope `@polly-kit/*`.
 
 **Terms.**
 - Harness: a coding-agent CLI that speaks ACP over stdio (Kiro CLI, Claude Code, Codex, Cursor CLI, Gemini CLI, OpenCode, Goose).

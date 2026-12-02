@@ -31,6 +31,19 @@ export function createServices(hub: Hub): CapabilityServices {
       }
       return lines.join("\n");
     },
+    async waiting(conversationId) {
+      return hub
+        .approvals()
+        .filter((a) => a.conversationId === conversationId && a.status === "waiting")
+        .map((a) => ({
+          id: a.id,
+          source: a.source,
+          title: a.title,
+          ...(a.card ? { card: a.card } : {}),
+          ...(a.data !== undefined ? { data: a.data } : {}),
+          options: a.options.map((o) => o.id),
+        }));
+    },
     async answer(approvalId, decision, conversationId) {
       const a = hub.approval(approvalId);
       if (!a || a.conversationId !== conversationId) throw new Error("That question is not waiting in this conversation.");

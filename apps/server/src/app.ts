@@ -24,7 +24,7 @@ export function tokenOk(req: Request, token: string): boolean {
   return same(given, token);
 }
 
-export type RuntimeParts = Pick<Runtime, "harnesses" | "settingsView" | "updateSettings" | "setOption" | "tools" | "host">;
+export type RuntimeParts = Pick<Runtime, "harnesses" | "settingsView" | "updateSettings" | "setOption" | "tools" | "host"> & Partial<Pick<Runtime, "relayRequest">>;
 
 const failure = (c: Context, e: unknown) => {
   const message = e instanceof Error ? e.message : String(e);
@@ -40,9 +40,17 @@ export function createApp({ hub, token, runtime, webDir }: { hub: Hub; token: st
   // The app MCP server calls these with its own per-session tool token, not APP_TOKEN.
   if (runtime) {
     app.on(["GET", "POST"], ["/api/tools", "/api/tools/*"], async (c) => (await runtime.tools.handle(c.req.raw)) ?? c.json({ error: "Not found." }, 404));
+    // Remote MCP servers whose key stays here (mcp-relay.ts): the same per-session tool token.
+    const relayRequest = runtime.relayRequest;
+    if (relayRequest)
+      app.on(["GET", "POST", "DELETE"], ["/api/mcp-relay/*"], async (c) => {
+        const origin = c.req.header("origin");
+        if (origin && !localOrigin(origin)) return Response.json({ error: "Requests from other sites are refused." }, { status: 403 });
+        return relayRequest(c.req.raw);
+      });
   }
 
-  // A page from another site must not drive the app, even through the dev proxy that adds the token.
+  // A page from another site must not drive the app, even with the token (or through the dev proxy).
   const foreign = (req: Request) => {
     const origin = req.headers.get("origin");
     return !!origin && !localOrigin(origin);
@@ -105,8 +113,9 @@ export function createApp({ hub, token, runtime, webDir }: { hub: Hub; token: st
       const strings = (o: unknown) => o === undefined || (typeof o === "object" && o !== null && Object.values(o).every((v) => v === null || typeof v === "string"));
       if (!strings(body.keys) || !strings(body.providers)) return c.json({ error: "Keys and providers must be text." }, 400);
       for (const f of ["harness", "model", "effort"] as const) if (body[f] !== undefined && body[f] !== null && typeof body[f] !== "string") return c.json({ error: `${f} must be text.` }, 400);
+      if (body.askWrites !== undefined && body.askWrites !== null && typeof body.askWrites !== "boolean") return c.json({ error: "askWrites must be true or false." }, 400);
       try {
-        return c.json(await runtime.updateSettings({ harness: body.harness, model: body.model, effort: body.effort, keys: body.keys, providers: body.providers }));
+        return c.json(await runtime.updateSettings({ harness: body.harness, model: body.model, effort: body.effort, askWrites: body.askWrites, keys: body.keys, providers: body.providers }));
       } catch (e) {
         return failure(c, e);
       }

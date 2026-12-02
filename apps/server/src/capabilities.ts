@@ -3,11 +3,12 @@
 // /cap/<id>/, its preamble and its extra harness MCP servers. Loaded from the capability's
 // folder, so removing the folder and its line in app.config.ts removes it from the server too.
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { TurnSetup } from "@polly-kit/acp";
 import type { ToolRegistry } from "@polly-kit/app-tools";
-import { pickProvider, type CapabilityManifest, type CapabilityServices, type CapabilitySocket, type ToolDef } from "@polly-kit/capability-kit";
+import { pickProvider, type CapabilityManifest, type CapabilityServices, type CapabilitySocket, type HarnessMcp, type ToolDef } from "@polly-kit/capability-kit";
+import { relayPath, type RelayTarget } from "./mcp-relay.ts";
 import type { SettingsStore } from "./settings.ts";
 
 /** The repo's capabilities folder. */
@@ -53,10 +54,13 @@ export class CapabilityHost {
   /** Manifests of every listed capability, even one that failed to start. */
   readonly manifests = new Map<string, CapabilityManifest>();
   readonly problems = new Map<string, string>();
+  /** Secret and key names of every capability folder, listed or not (kept out of the harness env). */
+  private readonly folderSecrets = new Set<string>();
 
   constructor(private readonly opts: CapabilityHostOptions) {}
 
   async start(): Promise<void> {
+    await this.readFolderSecrets();
     for (const id of this.opts.ids) {
       const m = await loadManifest(id, this.opts.dir);
       if (!m) {
@@ -116,9 +120,21 @@ export class CapabilityHost {
     for (const id of [...this.loaded.keys()]) await this.unload(id);
   }
 
-  /** Every secret any listed capability declares: kept out of the harness env. */
+  /** Every secret and provider key name of every capability folder, on or off: kept out of the
+   * harness env (a key exported for a capability that is off is still a key). */
   secrets(): string[] {
-    return [...new Set([...this.manifests.values()].flatMap((m) => m.secrets))];
+    return [...new Set([...this.folderSecrets, ...this.keyNames()])];
+  }
+
+  /** Reads each capabilities/<id>/capability.ts manifest for its names. One that fails to load
+   * adds nothing here; the harness env's name pattern still covers it. */
+  private async readFolderSecrets(): Promise<void> {
+    const dir = this.opts.dir ?? CAPABILITIES_DIR;
+    const ids = existsSync(dir) ? readdirSync(dir).filter((d) => existsSync(`${dir}${d}/capability.ts`)) : [];
+    for (const id of ids) {
+      const m = await loadManifest(id, dir).catch(() => null);
+      for (const name of [...(m?.secrets ?? []), ...(m?.providers ?? []).flatMap((p) => p.keys)]) this.folderSecrets.add(name);
+    }
   }
 
   /** Every key name a provider of a listed capability reads (what Settings may save). */
@@ -130,14 +146,17 @@ export class CapabilityHost {
     return [...this.loaded.values()].map((c) => c.manifest.preamble?.trim()).filter(Boolean).join("\n\n");
   }
 
-  harnessMcp(): McpServer[] {
-    const out: McpServer[] = [];
-    for (const c of this.loaded.values()) {
-      for (const s of c.manifest.harnessMcp?.(c.adapter) ?? []) {
-        out.push({ type: "http", name: s.name, url: s.url, headers: Object.entries(s.headers ?? {}).map(([name, value]) => ({ name, value })) });
-      }
-    }
-    return out;
+  /** The remote MCP servers for a harness session. One with secret headers becomes a local relay
+   * URL that takes the conversation's tool token (`relay`), so no secret reaches the harness. */
+  harnessMcp(relay: RelayAccess): McpServer[] {
+    return [...this.loaded].flatMap(([id, c]) => harnessServers(id, c.manifest.harnessMcp?.(c.adapter) ?? [], relay));
+  }
+
+  /** Where `/api/mcp-relay/<capability>/<name>` goes, with every header, or null. */
+  relayTarget(capability: string, name: string): RelayTarget | null {
+    const c = this.loaded.get(capability);
+    const entry = c?.manifest.harnessMcp?.(c.adapter).find((s) => s.name === name && s.secretHeaders);
+    return entry ? { url: entry.url, headers: { ...(entry.headers ?? {}), ...entry.secretHeaders } } : null;
   }
 
   /** The route for `/cap/<id><path>`, or null. */
@@ -150,4 +169,19 @@ export class CapabilityHost {
   socket(id: string, path: string): WsHandler | null {
     return this.loaded.get(id)?.ws.get(path) ?? null;
   }
+}
+
+/** How a harness reaches the relay: the server's base URL and the conversation's tool token. */
+export interface RelayAccess {
+  baseUrl: string;
+  token: string;
+}
+
+/** A capability's `harnessMcp` entries as session/new MCP servers. Pure, for tests. */
+export function harnessServers(capability: string, entries: readonly HarnessMcp[], relay: RelayAccess): McpServer[] {
+  return entries.map((s) => {
+    const plain = Object.entries(s.headers ?? {}).map(([name, value]) => ({ name, value }));
+    if (!s.secretHeaders) return { type: "http" as const, name: s.name, url: s.url, headers: plain };
+    return { type: "http" as const, name: s.name, url: `${relay.baseUrl}${relayPath(capability, s.name)}`, headers: [{ name: "Authorization", value: `Bearer ${relay.token}` }] };
+  });
 }

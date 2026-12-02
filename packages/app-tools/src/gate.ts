@@ -60,7 +60,9 @@ export class Gate {
       return fail(plainError(err));
     }
 
-    if (risk === "ask" || (risk === "write" && this.#askWrites())) {
+    // Fail closed: only an exact "read", or "write" with "ask for writes" off, runs without asking.
+    const runsFreely = risk === "read" || (risk === "write" && !this.#askWrites());
+    if (!runsFreely) {
       const until = this.#quiet.get(this.#key(call.conversationId, name));
       if (until !== undefined && Date.now() < until) {
         return fail(`The user said no to ${name} less than a minute ago. Do not ask again yet.`);

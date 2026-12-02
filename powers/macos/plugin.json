@@ -3,6 +3,20 @@
   "name": "polly-kit-macos",
   "version": "0.1.0",
   "description": "Wrap a polly-kit app in a native SwiftUI Mac shell: XcodeGen project, the server spawned with a per-launch token and a ready line, the web UI in a WKWebView with one typed JS bridge, a click-through notch panel, ScreenCaptureKit stills in memory, read-only Accessibility snapshots with caps, permissions asked on first use with a System Settings drag helper, and a UI-free Swift package tested on JSON fixtures.",
+  "author": {
+    "name": "Polly Kit"
+  },
   "license": "MIT",
-  "keywords": ["macos", "swiftui", "wkwebview", "xcodegen", "notch", "screencapturekit", "accessibility", "tcc permissions", "menu bar", "polly-kit"]
+  "keywords": [
+    "macos",
+    "swiftui",
+    "wkwebview",
+    "xcodegen",
+    "notch",
+    "screencapturekit",
+    "accessibility",
+    "tcc permissions",
+    "menu bar",
+    "polly-kit"
+  ]
 }

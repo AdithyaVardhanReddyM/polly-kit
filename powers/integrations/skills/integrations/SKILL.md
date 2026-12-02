@@ -42,10 +42,17 @@ Failures are `IntegrationsError` with a plain sentence the agent can act on.
 
 1. The app must exist. Not linked: `connect`, show the `integrations.connect` card (link must be
    `https://`), wait for Done, then poll `linked` up to 60 s. Not now = the call ends in words.
-2. `classify(app, action, hints)` (`src/classify.ts`), first match wins:
-   destructive hint = ask; a send, delete or money word = ask (except a read-only hint with a
-   reading first verb, "list send-as"); read-only hint = read; create/update hint = write; no
-   hint: the first verb decides (READ_WORDS / WRITE_WORDS); else ask.
+2. `classify(app, action, hints, args)` (`src/classify.ts`), first match wins:
+   destructive hint = ask; a send, delete, share or money word (`ASK_WORDS`), or posting or
+   scheduling a message, = ask (except a read-only hint with a reading first verb, "list
+   send-as"); unless the action only reads (read-only hint or a reading first verb), an access
+   word in the name (`ACCESS_WORDS`: collaborator, member, permission, visibility, attendee,
+   comment, post, repository, ...) or an access argument in this call (attendees, invitees,
+   guests, members, permissions, role, visibility, private, public, share, send_updates,
+   notify_attendees, ..., top level or one level down, empty values ignored) = ask; read-only
+   hint = read; create/update hint = write; no hint: the first verb decides (READ_WORDS /
+   WRITE_WORDS); else ask. `app_find_actions` classes by name and hints only, so an action can
+   show as write there and still ask in `app_run` because of its arguments.
 3. A grant covering the class (write covers read; nothing covers ask) runs with no card.
    Grants live in `<dataDir>/integrations/grants.json` and are read fresh on every call.
 4. Else the `integrations.run` card: Allow once, Allow in this chat, Always allow, Deny. Ask-class

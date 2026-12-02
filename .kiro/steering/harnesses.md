@@ -5,39 +5,36 @@ fileMatchPattern: ["packages/acp/**", "packages/agui/**"]
 
 # Agents on the user's own harnesses (ACP)
 
-Written from `.kiro/specs/starter-template/design.md` and the lessons in `powers/acp-app-kit` (skills `acp-client`, `harnesses`, `ag-ui-mapping`, `testing-harness-apps`), 2026-12-02.
+Written from `.kiro/specs/starter-template/design.md`, the lessons in `powers/acp-app-kit` (skills `acp-client`, `harnesses`, `ag-ui-mapping`, `testing-harness-apps`) and the code in `packages/acp/src`, 2026-12-02. Where this page and the code differ, the code wins; fix the page.
 
 The app has no agent loop. Every agent is a coding-agent CLI the user already has, driven over the Agent Client Protocol (JSON-RPC over stdio). The app is the ACP **client**: it starts the harness, sends prompts, streams updates, answers permission asks, and gives the agent the app's tools as a stdio MCP server.
 
 ## Harness table (`packages/acp/src/harnesses.ts`)
 
-Data, not code paths. Each row: `id, name, binary, command, install, docs, signIn, providers (key env), modelEnv, effort, strictModes, quirks`.
+Data, not code paths: a new harness is a new row. Each row has `id, name, binary, command, install, signIn, docs, providers, model, effort, strictModes, quirks, checked`.
 
-| id | ACP command | Sign-in | Model / effort |
-| --- | --- | --- | --- |
-| `kiro` | `kiro-cli acp` | `kiro-cli login` | ACP `model`, `effortLevel` options |
-| `claude-code` | `npx -y @agentclientprotocol/claude-agent-acp` | `claude auth login` | env `ANTHROPIC_MODEL`, `CLAUDE_CODE_EFFORT_LEVEL` |
-| `codex` | `npx -y @agentclientprotocol/codex-acp` | `codex login` | ACP options |
-| `cursor` | `agent acp` (the binary is `agent`) | `agent login` | ACP options |
-| `gemini` | `gemini --acp` | `gemini` | env `GEMINI_MODEL` |
-| `opencode` | `opencode acp` | `opencode auth login` | ACP options |
-| `goose` | `goose acp` | `goose configure` | env `GOOSE_MODEL`, `GOOSE_PROVIDER` |
-| `fake` | `node packages/acp/dist/fake-agent.js` | none | fake options |
-
-- Keep both model paths (env for some harnesses, ACP options for others) and restart the session when the harness, env or choices change.
-- Adapter model lists lag. Keep the app's own model list, with current versioned names.
+- `model` and `effort` are routes: `{ via: "acp" }` (an ACP config option the app sets on the session), `{ via: "env", env }` (an env var set before spawn) or `{ via: "none" }`. Most rows, Claude Code included, take both over ACP; Gemini CLI (`GEMINI_MODEL`) and Goose (`GOOSE_MODEL`) take the model from env and have no effort.
+- `providers` are API-key sign-ins: every `env` var the harness reads the key from, plus `extra` (a base URL, `GOOSE_PROVIDER`) and `clear` (vars removed so another sign-in cannot take over).
+- npx adapters are pinned (`@agentclientprotocol/claude-agent-acp@<version>`, `@agentclientprotocol/codex-acp@<version>`); adapters move fast, so bump the pin on purpose, after a probe.
+- `checked: true` means the row was tried on the build machine (`--help`, probe; see `packages/acp/PROBE.md`); `false` means it is from docs only.
+- The fake agent's command comes from `fakeAgentCommand()`: `node --import tsx <abs>/packages/acp/src/fake-agent.ts` on the app's own Node (no build step).
 - `strictModes` are ask-first modes. Never use a planning mode as "read-only": a planning mode once wrote a plan file, asked to leave plan mode, was refused and answered nothing.
+- Keep both model routes and restart the session when the harness, env or choices change. Adapter model lists lag; keep the app's own model list, with current versioned names.
 - The sign-in hint uses the row's `signIn`, not the binary name.
+
+The table itself, so this page cannot drift from it:
+
+#[[file:packages/acp/src/harnesses.ts]]
 
 ## `harnessEnv()` (`packages/acp/src/env.ts`)
 
-1. Start from `process.env`.
-2. Drop every name in `secretNames()`: `APP_TOKEN`, `APP_*_KEY`, and every capability manifest's `secrets`, except the harness's own provider vars.
-3. Unset every provider var of the harness, then set the chosen provider's key from Settings. A stray exported `ANTHROPIC_API_KEY` or base URL otherwise overrides the user's sign-in.
-4. Extend `PATH`: `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin` (Windows: `%APPDATA%\npm`, `%LOCALAPPDATA%\Programs`). GUI launches on macOS get a minimal PATH; extend it before `spawn` and before `which`.
+1. Start from `process.env` (or `base`).
+2. Drop every name the harness must not see, except its own provider vars: the app's (`APP_TOKEN`, `APP_*_KEY`), every capability's declared secrets and keys (`secretNames`), other harnesses' provider keys, and any name that looks like a credential (`*_API_KEY`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_SID`, `*_PASSWORD`; public and publishable keys stay).
+3. With a key chosen in Settings: unset every provider var of the harness, then set the chosen provider's `env` vars and `extra`. A stray exported `ANTHROPIC_API_KEY` or base URL otherwise overrides the user's sign-in. With none chosen, the inherited sign-in stays.
+4. Extend `PATH` (`searchPath()`): `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin` (Windows: `%APPDATA%\npm`, `%LOCALAPPDATA%\Programs`). GUI launches on macOS get a minimal PATH; extend it before `spawn` and before `which`.
 5. Apply `extra` (null removes).
 
-The harness runs a shell for the model. Never hand it the app's secret or a capability key. Keep the env test passing.
+The harness runs a shell for the model. Never hand it the app's secret or a capability key. Keep the env test passing (`packages/acp/test/env.test.ts`).
 
 ## A turn
 

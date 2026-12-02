@@ -12,7 +12,9 @@ metadata:
 ## Overview
 
 The agent asks for a call with `place_call`. The user sees the brief on a `phone.call` card, may
-edit it, and presses **Call now** or **Not now**. Only Call now dials. A voice assistant on
+edit it, and presses **Call now** or **Not now**. Only Call now dials. `place_call` is declared
+risk `read`, so the shared gate shows no card of its own; the tool asks through `phone.call`
+itself, once per call, before anything dials. A voice assistant on
 ElevenLabs Agents makes the call over the user's own Twilio number; the app follows it, shows the
 transcript live, and hands the result back to the agent as data.
 
@@ -43,7 +45,9 @@ interface PhoneClient {
 `CallService` (`src/service.ts`) owns the records (`<dataDir>/phone/calls.json`, 200 kept, 0600),
 the watch loop (poll every 1.5 s; `initiated` -> ringing, `in-progress` -> live, `processing` ->
 wrapping; waits up to 12 polls for the analysis after `done`; gives up after 45 minutes or 40 failed
-polls) and `report()`, the text the agent gets. Setup (from-number, own number, caller name, agent
+polls) and `report()`, the text the agent gets. A call on the stand-in is stored with
+`simulated: true`; once it has started, its report opens with `SIMULATED` (no real call was made,
+nothing was booked, changed or asked, and a real call needs the phone keys in Settings). Setup (from-number, own number, caller name, agent
 and number ids) lives in `<dataDir>/phone/setup.json` (0600, no keys).
 
 Statuses: `waiting` -> `ringing` -> `live` -> `wrapping` -> `done` | `failed` | `cancelled`.

@@ -4,6 +4,7 @@
 //   write <path>       one harness ask; allow -> "Wrote <path>."
 //   apptool <name> ..  the app's gate ask; allowed -> "<name> said: Added the note."
 //   slow               runs until cancelled
+//   tour ...           one harness ask (Write NOTES.md); the reply says whether it was allowed
 //   anything else      "Echo: <text>"
 // Run: node --import tsx test/standin-server.ts (env APP_TOKEN, APP_PORT, APP_ACP_TAP).
 
@@ -65,7 +66,12 @@ async function turn(c: Conv, text: string) {
   tap(c, "in", { jsonrpc: "2.0", id: n, method: "session/prompt", params: { prompt: [{ type: "text", text }] } });
   const [word, ...rest] = text.trim().split(/\s+/);
   let stopReason = "end_turn";
-  if (word === "write") {
+  const key = (word ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (key === "tour") {
+    const ok = await ask(c, "Write NOTES.md", "harness");
+    state(c, "working");
+    say(c, ok ? "Done. Wrote `NOTES.md`, 4 lines, after you allowed it." : "Done. Skipped `NOTES.md`: you said no.");
+  } else if (word === "write") {
     const path = rest[0] ?? "notes.md";
     const ok = await ask(c, `Write ${path}`, "harness");
     state(c, "working");

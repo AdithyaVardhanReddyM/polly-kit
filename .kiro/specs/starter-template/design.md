@@ -187,7 +187,7 @@ export interface CapabilityManifest<A> {
 | integrations | apps, findActions, run, connect | two linked fake apps | Composio `@composio/core` sessions | app_list, app_find_actions, app_run | classify read/write/ask + grants |
 
 Notes that shaped the table:
-- Glen has no SDK or REST API; its provider adds Glen's MCP server to `session/new` instead of implementing the adapter, and the file memory stays on for the app's own UI. It is labelled "team memory for coding agents" in Settings.
+- Glen has no SDK or REST API; its provider adds Glen's MCP server to `session/new` instead of implementing the adapter, and the file memory stays on for the app's own UI. The key stays on the server: the harness gets a local relay URL (`/api/mcp-relay/memory/glen`) with its session's tool token, and the server adds Glen's headers on the way out (`apps/server/src/mcp-relay.ts`). It is labelled "team memory for coding agents" in Settings.
 - Composio's `session.mcp.headers` carries the account credential, so the agent never gets Composio's MCP URL; it gets our three tools behind the gate.
 - Voice runs one realtime session in the server; the page sends PCM frames over `/voice` WS (token checked). Gemini has no G.711, so phone does not reuse voice; phone uses ElevenLabs' own agent.
 - Daytona 2.x moved the client API under `.v0` and only talks to Daytona Cloud; the provider pins the version and the skill records it.
@@ -246,7 +246,7 @@ Polly's shell, renamed and trimmed:
 
 ### Custom agents (`.kiro/agents/<name>.json` + `prompts/<name>.md`)
 
-Same keys as `polly-app/.kiro/agents/*.json`: `name, description, prompt, welcomeMessage, tools, allowedTools, toolsSettings, mcpServers, includeMcpJson, resources, hooks, permissions`. The legacy `allowedTools`/`toolsSettings` stay so the files work on CLI 2.x and V3; `kiroUpgrade` is left out.
+Current-format profiles: `name, description, prompt, welcomeMessage, tools, mcpServers, includeMcpJson, resources, permissions`. No legacy `allowedTools`/`toolsSettings` and no inline `hooks` (the standalone `.kiro/hooks/*.json` files are the one source, so nothing runs twice), so `kiro-cli acp` has nothing to auto-upgrade. `resources` load only the always-on steering and `skill://.kiro/skills/*/SKILL.md`; other steering keeps its inclusion mode. `.kiro/settings/cli.json` makes `builder` the default agent.
 
 | Agent | Owns (fs_write allow) | MCP | Resources |
 | --- | --- | --- | --- |

@@ -24,6 +24,8 @@ import { buildDigest, checkOwner, checkSection, cleanText, FileMemory, SECTION_C
 import { memoryFolder } from "./standin.ts";
 
 const PAGE = 200;
+/** Every section full is SECTION_CAP x 4 entries (240); the pager reads on, never past this. */
+const MAX_ENTRIES = 2000;
 
 function bySection(section?: Section): Zep.MetadataFilterGroup {
   return {
@@ -77,8 +79,14 @@ export class ZepMemory implements MemoryAdapter {
   }
 
   async read(owner: string, section?: Section): Promise<Entry[]> {
-    const page = await this.client.graph.episode.list(await this.graph(owner), { pageSize: PAGE, filters: { metadataFilters: bySection(section) } });
-    return page.data.map((e) => this.toEntry(e)).filter((e): e is Entry => !!e).sort((a, b) => a.t - b.t);
+    const pager = await this.client.graph.episode.list(await this.graph(owner), { pageSize: PAGE, filters: { metadataFilters: bySection(section) } });
+    // `.data` is the first page only; iterating the pager reads every page.
+    const found: Zep.Episode[] = [];
+    for await (const e of pager) {
+      found.push(e);
+      if (found.length >= MAX_ENTRIES) break;
+    }
+    return found.map((e) => this.toEntry(e)).filter((e): e is Entry => !!e).sort((a, b) => a.t - b.t);
   }
 
   async search(owner: string, query: string, limit = 20): Promise<Entry[]> {

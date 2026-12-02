@@ -12,13 +12,13 @@ describe("scenario runner on the stand-in server", () => {
     const out = await app.tools.call("scenario_run", {});
     const r = out.json as { ok: boolean; report: string; junit: string; scenarios: Array<{ id: string; ok: boolean; failed?: string }>; skipped: Array<{ id: string; why: string }> };
     expect(r.scenarios.filter((s) => !s.ok).map((s) => `${s.id}: ${s.failed}`)).toEqual([]);
-    expect(r.scenarios.map((s) => s.id).sort()).toEqual(["app-tool-notes", "approval-allow", "cancel-slow", "first-run-chat"]);
+    expect(r.scenarios.map((s) => s.id).sort()).toEqual(["app-tool-notes", "approval-allow", "cancel-slow", "first-run-chat", "tour-allow", "tour-reject"]);
     expect(r.skipped.find((s) => s.id === "panel-memory")?.why).toMatch(/not added to the app/);
     expect(r.skipped.find((s) => s.id === "panel-voice")?.why).toMatch(/not in capabilities/);
     expect(out.ok).toBe(true);
     expect(JSON.parse(readFileSync(r.report, "utf8")).ok).toBe(true);
     const junit = readFileSync(r.junit, "utf8");
-    expect(junit).toMatch(/<testsuite name="app-dev scenarios" tests="10" failures="0" skipped="6"/);
+    expect(junit).toMatch(/<testsuite name="app-dev scenarios" tests="12" failures="0" skipped="6"/);
     // The run started the stack, so it stopped it again.
     expect(app.stack.running()).toEqual([]);
   });

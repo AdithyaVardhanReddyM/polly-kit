@@ -4,96 +4,13 @@
   "prompt": "file://./prompts/builder.md",
   "welcomeMessage": "What are we building? If this repo is fresh, I will start with a few questions about your app.",
   "tools": [
-    "@app-dev",
-    "@acp",
-    "code",
-    "glob",
-    "grep",
-    "introspect",
     "read",
+    "write",
     "shell",
     "web",
-    "web_fetch",
-    "web_search",
-    "write"
-  ],
-  "allowedTools": [
-    "fs_read",
-    "grep",
-    "glob",
-    "code",
-    "introspect",
-    "web_search",
-    "web_fetch",
     "@app-dev",
-    "@acp/fake_agent_command",
-    "@acp/harness_list",
-    "@acp/tap_read"
+    "@acp"
   ],
-  "toolsSettings": {
-    "execute_bash": {
-      "allowedCommands": [
-        "pnpm test.*",
-        "pnpm typecheck.*",
-        "pnpm vitest .*",
-        "pnpm --filter .* test.*",
-        "pnpm --filter .* typecheck.*",
-        "pnpm --dir tools/dev-mcp .*",
-        "node --test \\.kiro/hooks/scripts/.*",
-        "uv run --script powers/acp-app-kit/mcp/test_server\\.py.*",
-        "git diff.*",
-        "git log.*",
-        "git status.*",
-        "git show.*"
-      ],
-      "deniedCommands": [
-        "git push.*",
-        "git reset --hard.*",
-        "git rebase.*",
-        "git commit --amend.*",
-        "git filter-.*",
-        "git clean.*",
-        "sudo .*",
-        "rm -rf /.*",
-        "rm -rf ~.*",
-        ".*tauri build.*--publish.*",
-        "npm publish.*",
-        "pnpm publish.*",
-        "pnpm .* publish.*",
-        "npm .* publish.*",
-        "gh repo create.*",
-        "gh release.*",
-        "vercel.*",
-        "npx vercel.*",
-        ".*deploy.*"
-      ],
-      "autoAllowReadonly": true
-    },
-    "fs_write": {
-      "allowedPaths": [
-        "**"
-      ],
-      "deniedPaths": [
-        ".env",
-        "**/.env",
-        ".env.local",
-        "**/.env.local",
-        ".env.*.local",
-        "**/.env.*.local",
-        ".env.development",
-        "**/.env.development",
-        ".env.production",
-        "**/.env.production",
-        ".env.test",
-        "**/.env.test",
-        "**/Library/Application Support/**/settings.json",
-        "**/AppData/Roaming/**/settings.json",
-        "**/dist/**",
-        "**/node_modules/**",
-        "shells/desktop/src-tauri/target/**"
-      ]
-    }
-  },
   "mcpServers": {
     "app-dev": {
       "command": "pnpm",
@@ -121,84 +38,7 @@
     "file://.kiro/steering/product.md",
     "file://.kiro/steering/tech.md",
     "file://.kiro/steering/structure.md",
-    "file://.kiro/steering/onboard.md",
-    "file://.kiro/steering/server.md",
-    "file://.kiro/steering/web-ui.md",
-    "file://.kiro/steering/harnesses.md",
-    "file://.kiro/steering/app-tools.md",
-    "file://.kiro/steering/testing.md",
-    "file://.kiro/steering/dev-mcp.md",
-    "skill://powers/acp-app-kit/skills/**/SKILL.md"
-  ],
-  "hooks": [
-    {
-      "name": "agentSpawn-0",
-      "trigger": "agentSpawn",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs first-run"
-      },
-      "timeout": 15
-    },
-    {
-      "name": "preToolUse-0",
-      "trigger": "preToolUse",
-      "matcher": "execute_bash",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-shell"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "preToolUse-1",
-      "trigger": "preToolUse",
-      "matcher": "write",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-secrets"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "preToolUse-2",
-      "trigger": "preToolUse",
-      "matcher": "@app-dev/stack_up",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "preToolUse-3",
-      "trigger": "preToolUse",
-      "matcher": "@app-dev/scenario_run",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs guard-standins"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "postToolUse-0",
-      "trigger": "postToolUse",
-      "matcher": "execute_bash",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs after-shell"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "stop-0",
-      "trigger": "stop",
-      "action": {
-        "type": "command",
-        "command": "node .kiro/hooks/scripts/app-hooks.mjs finish-check"
-      },
-      "timeout": 120
-    }
+    "skill://.kiro/skills/*/SKILL.md"
   ],
   "permissions": {
     "rules": [
@@ -208,6 +48,7 @@
           "pnpm test*",
           "pnpm typecheck*",
           "pnpm vitest *",
+          "pnpm exec vitest *",
           "pnpm --filter * test*",
           "pnpm --filter * typecheck*",
           "pnpm --dir tools/dev-mcp *",
@@ -216,7 +57,27 @@
           "git diff*",
           "git log*",
           "git status*",
-          "git show*"
+          "git show*",
+          "date",
+          "date *",
+          "mkdir -p .agents/*",
+          "mv .agents/*/run .agents/*",
+          "git -C * rev-parse*",
+          "git -C * branch --show-current",
+          "git -C * status*",
+          "git -C * diff*",
+          "git -C * log*",
+          "git -C * show*",
+          "git -C * worktree add -b * */.worktrees/* *",
+          "git -C * worktree remove */.worktrees/*",
+          "git -C */.worktrees/* add *",
+          "git -C */.worktrees/* commit *",
+          "git -C */.worktrees/* rebase *",
+          "pnpm --dir */.worktrees/* install --frozen-lockfile",
+          "pnpm --dir */.worktrees/* typecheck*",
+          "pnpm --dir */.worktrees/* test*",
+          "pnpm --dir */.worktrees/* vitest *",
+          "pnpm --dir */.worktrees/* exec vitest *"
         ],
         "effect": "allow"
       },
@@ -224,11 +85,15 @@
         "capability": "shell",
         "match": [
           "git push*",
+          "git -C * push*",
           "git reset --hard*",
+          "git -C * reset --hard*",
           "git rebase*",
-          "git commit --amend*",
+          "git *--amend*",
           "git filter-*",
+          "git -C * filter-*",
           "git clean*",
+          "git -C * clean*",
           "sudo *",
           "rm -rf /*",
           "rm -rf ~*",
@@ -242,6 +107,16 @@
           "vercel*",
           "npx vercel*",
           "*deploy*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git -C * rebase*"
+        ],
+        "exclude": [
+          "git -C */.worktrees/* rebase *"
         ],
         "effect": "deny"
       },

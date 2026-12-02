@@ -91,7 +91,7 @@ export class Stack {
     if (refusal) throw new DevError(refusal);
     const run = this.ctx.run();
     const out: Array<Record<string, unknown>> = [];
-    // The server first: the web dev server's proxy needs its address and token.
+    // The server first: the web dev server needs its address (proxy) and token (put in the dev page).
     for (const name of wanted) {
       const existing = this.live(name);
       if (existing) {

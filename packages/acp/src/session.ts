@@ -54,6 +54,9 @@ export interface AcpSessionOptions {
   stopGraceMs?: number;
   /** Overrides `harness.command` (tests). */
   command?: string[];
+  /** A session this harness made before (an app restart): loaded with `session/load` when the
+   * harness can, else a new session starts. `resumed` says which happened. */
+  loadSessionId?: string;
 }
 
 /** sha256 of the parts, 16 hex chars: a session is reused only while this is unchanged. */
@@ -122,6 +125,8 @@ export class AcpSession {
   /** Whether the agent takes images in a prompt. */
   canImage = false;
   sessionId: string | null = null;
+  /** Whether `loadSessionId` was loaded (the harness has the history) instead of a new session. */
+  resumed = false;
   modes: acp.SessionModeState | null = null;
   prompts = 0;
 
@@ -240,10 +245,28 @@ export class AcpSession {
     this.authMethods = init.authMethods ?? [];
     this.agentInfo = init.agentInfo ?? null;
     this.canImage = Boolean(init.agentCapabilities?.promptCapabilities?.image);
-    const created = await agent.request(acp.methods.agent.session.new, { cwd: this.opts.cwd, mcpServers: this.opts.mcpServers ?? [] });
-    this.sessionId = created.sessionId;
-    this.modes = created.modes ?? null;
-    this.setOptions(created.configOptions, created.modes);
+    const mcpServers = this.opts.mcpServers ?? [];
+    const old = this.opts.loadSessionId;
+    if (old && init.agentCapabilities?.loadSession) {
+      try {
+        // The agent replays the history as updates before it answers; sessionId is still null
+        // then, so onUpdate drops them (the app has that history already).
+        const loaded = (await agent.request(acp.methods.agent.session.load, { sessionId: old, cwd: this.opts.cwd, mcpServers })) ?? {};
+        this.sessionId = old;
+        this.resumed = true;
+        this.prompts = 1; // the preamble went out with the session's first prompt
+        this.modes = loaded.modes ?? null;
+        this.setOptions(loaded.configOptions, loaded.modes);
+      } catch {
+        // Gone or refused: a new session below.
+      }
+    }
+    if (!this.resumed) {
+      const created = await agent.request(acp.methods.agent.session.new, { cwd: this.opts.cwd, mcpServers });
+      this.sessionId = created.sessionId;
+      this.modes = created.modes ?? null;
+      this.setOptions(created.configOptions, created.modes);
+    }
     await this.applyChoices();
     this.emit({ type: "options", options: this.options });
   }
@@ -413,10 +436,15 @@ export class AcpSession {
   }
 
   /** Cancels the running turn: waiting asks answer cancelled, `session/cancel` goes out, and the
-   * harness is killed if the turn has not ended `cancelGraceMs` later. */
+   * harness is killed if the turn has not ended `cancelGraceMs` later. During a start (no
+   * session yet, e.g. a slow `npx` download) the harness is killed at once, so the start ends. */
   async cancel(): Promise<void> {
     this.cancelling = true;
     for (const a of this.asks) a.abort();
+    if (this.sessionId === null && this.child && !this.exitedNow()) {
+      this.kill();
+      return;
+    }
     if (!this.alive || !this.conn) return;
     if (this.turn && !this.killTimer) {
       this.killTimer = setTimeout(() => {

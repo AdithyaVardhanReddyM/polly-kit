@@ -20,7 +20,8 @@ The agent gets three tools through the app MCP server and its gate:
 | `sandbox_write_file` | write | `{ path, content }`: replaces the file |
 
 Output is wrapped with `asData()`. Errors are plain sentences. The sandbox is the boundary,
-so none of these asks the user (the gate's "ask for writes" setting still applies).
+so none of these asks the user (Settings › Safety › "Ask before every change" still makes the
+gate ask before the two `write` tools).
 
 ## How the adapter works
 
@@ -37,14 +38,21 @@ writes). `makeAdapter(driver, { installId })` adds the shared parts:
 - **Auto-stop.** Daytona and E2B stop on their own after `AUTO_STOP_MINUTES` (15). For a
   provider without an idle stop (`nativeAutoStop: false`: exe.dev, the stand-in) the adapter
   stops the sandbox after 15 minutes without use. That timer lives in the server process: if
-  the server dies, an exe.dev VM keeps running until the next `cleanup()`.
+  the server dies, an exe.dev VM keeps running until the next `cleanup()`. Only the agent's
+  tools count as use; the panel listing files does not reset the idle clock (and on E2B does not
+  push the timeout out).
+- **Stale handles.** A provider may stop a sandbox behind the adapter's back, so a held handle
+  is trusted only within the idle window after its last use (a little less for providers with
+  their own idle stop). When an action fails on a handle held from before, the adapter drops
+  it, finds or creates the sandbox again and retries once. Timeouts, refused keys, rate limits
+  and missing files are answers, not a stale handle, so they are not retried.
 - **Cleanup.** `cleanup()` deletes every sandbox with this install's label and nothing else
   (two machines on one provider account each clean only their own).
 - `stop()` keeps files; `remove()` deletes and resolves only once the provider reports the
   sandbox gone. `lastRun()` and `active()` feed the panel.
 
 Routes under `/cap/sandbox/`: `GET /status`, `GET /files?conversationId=&path=` (does not start
-a sandbox), `GET /last?conversationId=`, `POST /stop`, `POST /remove`, `POST /cleanup`.
+or resume a sandbox; with none held and in use it answers `{ files: [], active: false }`), `GET /last?conversationId=`, `POST /stop`, `POST /remove`, `POST /cleanup`.
 
 ## Providers (checked 2026-12-02)
 
@@ -62,7 +70,9 @@ Calls used, read from each package's `.d.ts`:
   into `result`), `s.fs.downloadFile(path)`, `s.fs.uploadFile(Buffer, path)`, `s.fs.listFiles(path)`,
   `stop(s)`, `delete(s, 120, true)`, `root.close()`.
 - **E2B**: `Sandbox.list({ apiKey, query: { metadata } }).nextItems()`, `Sandbox.connect(id, { timeoutMs })`
-  (resumes a paused one), `Sandbox.create({ metadata, timeoutMs, lifecycle: { onTimeout: "kill" } })`,
+  (resumes a paused one), `Sandbox.create({ metadata, timeoutMs, lifecycle: { onTimeout: "pause", autoResume: false } })`
+  (pause, not kill, when the timeout runs out, so files stay until the conversation is deleted;
+  only `connect` resumes it, never traffic),
   `s.setTimeout(ms)`, `s.commands.run(cmd, { cwd, timeoutMs })` (throws `CommandExitError` on a
   non-zero exit), `s.files.read/write/list`, `s.pause()`, `Sandbox.kill(id)`, then
   `Sandbox.getInfo(id)` until `SandboxNotFoundError`.
@@ -102,7 +112,8 @@ From the provider research:
 9. **E2B timeouts are milliseconds** in JS (seconds in Python). The default sandbox timeout
    is 5 minutes and it is killed at the end unless `lifecycle.onTimeout` says pause. A
    forgotten `kill()` bills until the timeout. Hobby: 1 hour max session, 10 at once.
-   A paused E2B sandbox keeps its state until killed: `stop()` pauses, `remove()` kills.
+   This package creates with `onTimeout: "pause"`, so an idle sandbox pauses instead of being
+   killed. A paused E2B sandbox keeps its state until killed: `stop()` pauses, `remove()` kills.
 10. **exe.dev VMs reach the whole internet by default.** Create with `egress: "integrations"`.
     Standalone (`sandbox: true`) VMs need a plan that allows them, and a team admin must turn
     them on for Work and Enterprise. Default tokens exclude `ssh` and `rm`: mint one with

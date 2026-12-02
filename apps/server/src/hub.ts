@@ -1,4 +1,5 @@
-// Conversations, their items and their live events, in memory. A turn's events come from an
+// Conversations, their items and their live events, in memory (the runtime saves each change to
+// disk through onChanged and restores them on boot, see conversations.ts). A turn's events come from an
 // EventSource: the ACP session in the app (acp-source.ts), a scripted source in some tests. The
 // hub folds every event into the store (upsert by id) and fans it out to the conversation's
 // subscribers (the AG-UI agent) and to everyone on /api/events.
@@ -38,6 +39,7 @@ export class Hub {
   private readonly conversations = new Map<string, Entry>();
   private readonly everyone = new Set<AnyListener>();
   private readonly removed = new Set<(id: string) => void>();
+  private readonly changed = new Set<(id: string) => void>();
   private source: EventSource;
 
   constructor(
@@ -67,7 +69,30 @@ export class Hub {
       createdAt: Date.now(),
     };
     this.conversations.set(conversation.id, { conversation, items: [], listeners: new Set(), busy: false, open: false });
+    this.touch(conversation.id);
     return conversation;
+  }
+
+  /** Puts back a conversation saved before a restart (not running, nothing waiting). */
+  restore(conversation: Conversation, items: Item[]): void {
+    if (this.conversations.has(conversation.id)) return;
+    this.conversations.set(conversation.id, { conversation, items, listeners: new Set(), busy: false, open: false });
+  }
+
+  /** Called after any change to a conversation (to save it). */
+  onChanged(fn: (id: string) => void): () => void {
+    this.changed.add(fn);
+    return () => this.changed.delete(fn);
+  }
+
+  private touch(id: string): void {
+    for (const fn of [...this.changed]) {
+      try {
+        fn(id);
+      } catch {
+        // saving must not break the conversation
+      }
+    }
   }
 
   get(id: string): { conversation: Conversation; items: Item[] } | null {
@@ -87,6 +112,8 @@ export class Hub {
     const e = this.conversations.get(id);
     if (!e) return false;
     if (e.busy) this.source.cancel(id);
+    // Close an open run first, so its subscribers (the AG-UI run) end instead of waiting forever.
+    if (e.open) this.emit(id, { type: "turn.end", stopReason: "cancelled" });
     this.source.remove?.(id);
     this.conversations.delete(id);
     for (const fn of [...this.removed]) {
@@ -149,6 +176,7 @@ export class Hub {
       e.open = false;
     }
     this.fold(e, ev);
+    this.touch(id);
     for (const fn of [...e.listeners]) fn(ev);
     for (const fn of [...this.everyone]) {
       try {

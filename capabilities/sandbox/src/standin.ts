@@ -21,6 +21,11 @@ export function standinDriver(): Driver<StandinBox> & { boxes: StandinBox[] } {
   const boxes: StandinBox[] = [];
   let n = 0;
   const matches = (b: StandinBox, labels: Record<string, string>) => Object.entries(labels).every(([k, v]) => b.labels[k] === v);
+  // Like a provider, a stopped or deleted box answers nothing until it is found (and started) again.
+  const live = (b: StandinBox): StandinBox => {
+    if (!boxes.includes(b) || b.state !== "started") throw Object.assign(new Error("not running"), { name: "SandboxNotRunningError" });
+    return b;
+  };
   return {
     id: "standin",
     name: "The stand-in sandbox",
@@ -38,20 +43,23 @@ export function standinDriver(): Driver<StandinBox> & { boxes: StandinBox[] } {
     },
     idOf: (b) => b.id,
     async run(b, command, opts) {
-      return shell(b, command, opts.cwd ? abs(HOME, opts.cwd) : HOME);
+      return shell(live(b), command, opts.cwd ? abs(HOME, opts.cwd) : HOME);
     },
     async readFile(b, path) {
+      live(b);
       const p = abs(HOME, path);
       const f = b.files.get(p);
       if (f === undefined) throw notFound();
       return f;
     },
     async writeFile(b, path, content) {
+      live(b);
       const p = abs(HOME, path);
       mkdirs(b, posix.dirname(p));
       b.files.set(p, content);
     },
     async listFiles(b, path) {
+      live(b);
       const p = abs(HOME, path);
       if (!b.dirs.has(p)) throw notFound();
       return list(b, p);

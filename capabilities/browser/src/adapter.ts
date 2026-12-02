@@ -13,6 +13,23 @@ export interface SnapshotNode {
   value?: string;
   url?: string; // links
   depth: number;
+  /** From `describe` only: the element sits inside a form. */
+  inForm?: boolean;
+  /** From `describe` only: the field's name, id, autocomplete and placeholder, for the gate. */
+  hints?: string;
+}
+
+/** The focused element, for deciding whether Enter submits something risky. */
+export interface Focused {
+  name: string;
+  kind?: FieldKind;
+  /**
+   * Enter here may submit or send: a text field or textarea inside a form, or a textarea or
+   * editable area outside one (chat boxes send on Enter).
+   */
+  submits?: boolean;
+  /** Label of the button Enter would press; "" when the form has none or it has no label, absent when unknown. */
+  submitLabel?: string;
 }
 
 export interface Snapshot {
@@ -43,7 +60,7 @@ export interface BrowserAdapter {
   /** Live description of a ref from the last snapshot (label and field kind), for the gate. */
   describe(conversationId: string, ref: string): Promise<SnapshotNode | undefined>;
   /** The focused element, for deciding whether Enter submits something risky. */
-  focused(conversationId: string): Promise<{ name: string; kind?: FieldKind } | undefined>;
+  focused(conversationId: string): Promise<Focused | undefined>;
   click(conversationId: string, ref: string): Promise<PageInfo>;
   type(conversationId: string, ref: string, text: string): Promise<PageInfo>;
   press(conversationId: string, key: string): Promise<PageInfo>;

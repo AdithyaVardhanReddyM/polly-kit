@@ -1,7 +1,7 @@
 // The whole server on the fake agent: a real ACP session per conversation, the app MCP server
 // over stdio, the gate, capabilities on their stand-ins, settings and the events socket.
 
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { defineTool } from "@polly-kit/app-tools";
 import { REAL_KEYS } from "../../../vitest.setup.ts";
 import { createApp } from "../src/app.ts";
 import { loadManifest } from "../src/capabilities.ts";
@@ -59,6 +60,7 @@ afterAll(async () => {
   await runtime?.close();
   await new Promise((r) => server?.close(r));
   rmSync(dir, { recursive: true, force: true });
+  rmSync(`${dir}-workspace`, { recursive: true, force: true });
 });
 
 describe("server on the fake agent", () => {
@@ -170,6 +172,65 @@ describe("server on the fake agent", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("ends a turn's waiting app tool ask when the turn ends without the user (harness crash)", async () => {
+    const id = await newChat();
+    await say(id, 'apptool notes_add {"text":"late"}');
+    await until(() => runtime.hub.approvals().some((a) => a.conversationId === id && a.source === "app"));
+    const ask = runtime.hub.approvals().find((a) => a.conversationId === id)!;
+    runtime.source.runnerFor(id)!.current!.kill();
+    await until(idle(id));
+    expect(items(id).find((i) => i.id === ask.id)).toMatchObject({ status: "cancelled" });
+    const late = await fetch(`${base}/api/approvals/${ask.id}`, { method: "POST", headers: auth, body: JSON.stringify({ decision: "allow" }) });
+    expect(late.status).toBe(404);
+    expect(items(id).some((i) => i.type === "message" && i.role === "agent" && i.text.includes("Added the note"))).toBe(false);
+  }, 30_000);
+
+  it("askWrites: saved, shown in GET /api/settings, and read by the gate on each call", async () => {
+    runtime.registry.add(defineTool({ name: "notes_touch", description: "Marks the notes as seen.", input: runtime.registry.get("screen_state")!.input, risk: "write", run: async () => ({ text: "Touched the notes." }) }));
+    const before = await call<{ askWrites: boolean; harness: string }>("/api/settings");
+    expect(before.askWrites).toBe(false);
+
+    const free = await newChat();
+    await say(free, "apptool notes_touch");
+    await until(idle(free));
+    expect(items(free).some((i) => i.type === "approval")).toBe(false);
+    expect(items(free).some((i) => i.type === "message" && i.text.includes("Touched the notes."))).toBe(true);
+
+    const on = await call<{ askWrites: boolean }>("/api/settings", { method: "PUT", body: JSON.stringify({ askWrites: true }) });
+    expect(on.askWrites).toBe(true);
+    expect(JSON.parse(readFileSync(runtime.settings.path, "utf8")).askWrites).toBe(true);
+    const asked = await newChat();
+    await say(asked, "apptool notes_touch");
+    await until(() => runtime.hub.approvals().some((a) => a.conversationId === asked));
+    expect(runtime.hub.approvals().find((a) => a.conversationId === asked)).toMatchObject({ source: "app", title: "Allow notes_touch?" });
+    await call(`/api/conversations/${asked}/cancel`, { method: "POST" });
+    await until(idle(asked));
+
+    // A change that does not name a field leaves it alone.
+    await call("/api/settings", { method: "PUT", body: JSON.stringify({ harness: "fake" }) });
+    expect((await call<{ askWrites: boolean }>("/api/settings", { method: "PUT", body: JSON.stringify({ keys: { ZEP_API_KEY: null } }) })).askWrites).toBe(true);
+    expect(runtime.settings.harness).toBe("fake");
+    const off = await call<{ askWrites: boolean }>("/api/settings", { method: "PUT", body: JSON.stringify({ askWrites: false }) });
+    expect(off.askWrites).toBe(false);
+    const bad = await fetch(`${base}/api/settings`, { method: "PUT", headers: auth, body: JSON.stringify({ askWrites: "yes" }) });
+    expect(bad.status).toBe(400);
+    runtime.registry.remove("notes_touch");
+  }, 60_000);
+
+  it("keeps every capability folder's keys out of the harness env, listed or not", async () => {
+    const secrets = runtime.host.secrets();
+    // Only memory and sandbox are listed here; the browser, phone and voice keys still count.
+    for (const k of ["BROWSERBASE_API_KEY", "TWILIO_AUTH_TOKEN", "TWILIO_ACCOUNT_SID", "ELEVENLABS_API_KEY", "MEM0_API_KEY", "DAYTONA_API_KEY"]) expect(secrets).toContain(k);
+    const id = await newChat();
+    const env = runtime.setup(id).env!;
+    for (const k of [...secrets, "APP_TOKEN"]) expect(env[k]).toBeUndefined();
+  });
+
+  it("puts the agent's folder next to the data folder, not inside it", () => {
+    expect(runtime.workdir).toBe(`${dir}-workspace`);
+    expect(existsSync(runtime.workdir)).toBe(true);
+  });
+
   it("removes a deleted conversation's sandbox", async () => {
     const id = await newChat();
     const sandbox = runtime.host.loaded.get("sandbox")!.adapter as { run(c: string, cmd: string): Promise<unknown>; active(c: string): boolean };
@@ -177,6 +238,134 @@ describe("server on the fake agent", () => {
     expect(sandbox.active(id)).toBe(true);
     await fetch(`${base}/api/conversations/${id}`, { method: "DELETE", headers: auth });
     await until(() => !sandbox.active(id), 2000);
+  });
+});
+
+describe("saved conversations", () => {
+  const bare = (data: string) => createRuntime({ token: TOKEN, dataDir: data, env: { ...process.env, APP_DEFAULT_HARNESS: "fake" }, config: { name: "Bare", capabilities: [], defaultHarness: "fake" }, session: { tapDir: null } });
+  const agentSaid = (r: Runtime, id: string) => r.hub.get(id)!.items.filter((i) => i.type === "message" && i.role === "agent").map((i) => (i.type === "message" ? i.text : "")).join(" | ");
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "pk-saved-"));
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("saves a chat user-only, restores it idle after a restart and loads its session", async () => {
+    const data = join(root, "a");
+    const first = await bare(data);
+    const c = first.hub.create();
+    await first.hub.send(c.id, "reply hello there");
+    await first.close();
+    const file = first.store.file(c.id);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { conversation: { title: string }; messages: { role: string }[]; session?: { harness: string; sessionId: string } };
+    expect(saved.conversation.title).toBe("reply hello there");
+    expect(saved.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(saved.session).toMatchObject({ harness: "fake" });
+    expect(saved.session!.sessionId.startsWith("fake-")).toBe(true);
+
+    const second = await bare(data);
+    try {
+      expect(second.hub.list().map((x) => x.id)).toEqual([c.id]);
+      expect(second.hub.get(c.id)!.conversation.state).toBe("idle");
+      expect(agentSaid(second, c.id)).toContain("Echo: reply hello there");
+      await second.hub.send(c.id, "reply again");
+      // Loaded: the agent's replayed history is not shown twice, and no "starts fresh" note.
+      expect(agentSaid(second, c.id)).toContain("Echo: reply again");
+      expect(agentSaid(second, c.id)).not.toContain("replayed");
+      expect(second.hub.get(c.id)!.items.some((i) => i.type === "step" && i.title === "The agent starts fresh")).toBe(false);
+      expect(second.source.runnerFor(c.id)!.current!.resumed).toBe(true);
+    } finally {
+      await second.close();
+    }
+  }, 30_000);
+
+  it("starts fresh with a visible note when the old session cannot be loaded", async () => {
+    const data = join(root, "b");
+    const first = await bare(data);
+    const c = first.hub.create();
+    await first.hub.send(c.id, "reply one");
+    await first.close();
+    const file = first.store.file(c.id);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { session: { sessionId: string } };
+    saved.session.sessionId = "gone-1";
+    writeFileSync(file, JSON.stringify(saved));
+
+    const second = await bare(data);
+    try {
+      await second.hub.send(c.id, "reply two");
+      const notes = second.hub.get(c.id)!.items.filter((i) => i.type === "step" && i.kind === "note" && i.title === "The agent starts fresh");
+      expect(notes).toHaveLength(1);
+      expect(second.source.runnerFor(c.id)!.current!.resumed).toBe(false);
+      await second.hub.send(c.id, "reply three");
+      expect(second.hub.get(c.id)!.items.filter((i) => i.type === "step" && i.title === "The agent starts fresh")).toHaveLength(1);
+    } finally {
+      await second.close();
+    }
+  }, 30_000);
+
+  it("brings a chat that was mid-turn back idle, without its waiting asks", async () => {
+    const data = join(root, "c");
+    mkdirSync(join(data, "conversations"), { recursive: true });
+    const at = Date.now();
+    const conversation = { id: "mid-turn", title: "Mid turn", harness: "fake", state: "needs_you", error: "x", options: [], createdAt: at };
+    const items = [
+      { type: "message", id: "m1", role: "user", text: "write a.md", streaming: false, at },
+      { type: "message", id: "m2", role: "agent", text: "Writ", streaming: true, at },
+      { type: "step", id: "tool-1", kind: "tool", tool: "edit", title: "Write a.md", status: "running", at },
+      { type: "approval", id: "apr-x1", conversationId: "mid-turn", source: "harness", title: "Write a.md", options: [], status: "waiting", at },
+      { type: "approval", id: "apr-x0", conversationId: "mid-turn", source: "harness", title: "Read b.md", options: [], status: "allowed", at },
+    ];
+    writeFileSync(join(data, "conversations", "mid-turn.json"), JSON.stringify({ version: 1, conversation, items, messages: [] }));
+    writeFileSync(join(data, "conversations", "broken.json"), "{ not json");
+    const r = await bare(data);
+    try {
+      expect(r.hub.list().map((x) => x.id)).toEqual(["mid-turn"]);
+      const got = r.hub.get("mid-turn")!;
+      expect(got.conversation.state).toBe("idle");
+      expect(got.conversation.error).toBeUndefined();
+      expect(r.hub.approvals()).toEqual([]);
+      expect(got.items.map((i) => i.id)).toEqual(["m1", "m2", "tool-1", "apr-x0"]);
+      expect(got.items.find((i) => i.id === "m2")).toMatchObject({ streaming: false });
+      expect(got.items.find((i) => i.id === "tool-1")).toMatchObject({ status: "failed" });
+    } finally {
+      await r.close();
+    }
+  });
+
+  it("deleting a chat deletes its file", async () => {
+    const data = join(root, "d");
+    const r = await bare(data);
+    try {
+      const c = r.hub.create();
+      r.store.flush();
+      expect(existsSync(r.store.file(c.id))).toBe(true);
+      r.hub.delete(c.id);
+      r.store.flush();
+      expect(existsSync(r.store.file(c.id))).toBe(false);
+    } finally {
+      await r.close();
+    }
+    const again = await bare(data);
+    expect(again.hub.list()).toEqual([]);
+    await again.close();
+  });
+});
+
+describe("data folder", () => {
+  it("is made user-only", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pk-data-"));
+    const data = join(root, "nested", "data");
+    const r = await createRuntime({ token: TOKEN, dataDir: data, env: { ...process.env, APP_WORKDIR: "" }, config: { name: "Bare", capabilities: [], defaultHarness: "fake" }, session: { tapDir: null } });
+    try {
+      if (process.platform !== "win32") expect(statSync(data).mode & 0o777).toBe(0o700);
+      expect(r.workdir).toBe(`${data}-workspace`);
+    } finally {
+      await r.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

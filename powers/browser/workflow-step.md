@@ -13,4 +13,4 @@
    pnpm vitest --run capabilities/browser
    pnpm --filter @polly-kit/cap-browser typecheck
    ```
-6. Tell the user that typing a password and clicking send, pay, buy, delete or submit will always ask them first.
+6. Tell the user that typing a password or card details, clicking or pressing Enter on anything that would pay, buy, order, book, send, post, delete, submit, sign up or confirm, and (with local Chrome) opening a localhost or private-network address will always ask them first.

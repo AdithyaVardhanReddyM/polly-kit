@@ -12,7 +12,7 @@ Every package builds against these. Change them only with every user updated in 
 
 | Package | Exports |
 | --- | --- |
-| `@polly-kit/capability-kit` | `CapabilityManifest`, `ToolDef`, `Risk`, `RiskContext`, `ToolContext`, `AskCard`, `ProviderSpec`, `HarnessMcp`, `CapabilityServices`, `CapApi`, `defineApp`, `defineCapability`, `pickProvider`, `standinsForced`, `asData` |
+| `@polly-kit/capability-kit` | `CapabilityManifest`, `ToolDef`, `Risk`, `RiskContext`, `ToolContext`, `AskCard`, `ProviderSpec`, `HarnessMcp` (with `secretHeaders` for relayed servers), `CapabilityServices`, `WaitingApproval`, `CapApi`, `defineApp`, `defineCapability`, `pickProvider`, `standinsForced`, `asData` |
 | `@polly-kit/acp` | items (`packages/acp/src/items.ts`, also types-only at `@polly-kit/acp/items` for UI code), `HARNESSES`, `detectHarnesses()`, `defaultHarness()`, `harnessEnv()`, `AcpSession`, `fakeAgentCommand()`, `tapCommand()`, `probeHarness()` |
 | `@polly-kit/agui` | `toAgUiEvents(event, state)` (SessionEvent -> AG-UI BaseEvent[]), `itemsToMessages(items)` (snapshot), `chatBlocks(messages)` |
 | `@polly-kit/app-tools` | `ToolRegistry`, `Gate`, `appMcpServerEntry(session)` (the `session/new` MCP entry), `sampleTools` |
@@ -21,11 +21,11 @@ Every package builds against these. Change them only with every user updated in 
 ## Capability server hooks
 
 - `ToolDef.risk` is a `Risk` or `(input, { conversationId }) => Risk`.
-- `routes(router, adapter, services)`: `services: CapabilityServices` = `{ sendToAgent(conversationId, text), status(conversationId), answer(approvalId, decision, conversationId), cancel(conversationId), onConversationRemoved(cb) }`. `answer` acts only on a waiting approval of that conversation.
+- `routes(router, adapter, services)`: `services: CapabilityServices` = `{ sendToAgent(conversationId, text), status(conversationId), waiting(conversationId), answer(approvalId, decision, conversationId), cancel(conversationId), onConversationRemoved(cb) }`. `waiting` returns `WaitingApproval[]` (`id, source, title, card?, data?, options`) so a capability decides on card data, never on titles. `answer` acts only on a waiting approval of that conversation.
 
 ## Server HTTP API (`apps/server`, 127.0.0.1)
 
-Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). A request whose `Origin` is not `http(s)://127.0.0.1|localhost` is refused (403). `/` serves the built web app (`APP_WEB_DIR`, default `apps/web/dist`) when it exists. Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder.
+Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load). In dev the Vite proxy adds no credentials; the Vite dev server puts the token in the page as `<meta name="app-token">` (dev only, never in a build) and the page sends it itself. A request whose `Origin` is not `http(s)://127.0.0.1|localhost` is refused (403). `/` serves the built web app (`APP_WEB_DIR`, default `apps/web/dist`) when it exists. Ready line on stdout: `APP_SERVER_READY port=<n>`. `APP_PORT=0` picks a free port. `APP_DATA_DIR` overrides the data folder (made user-only, 0700). Conversations are saved to `<data>/conversations/<id>.json` (0600, `{ version: 1, conversation, items, messages, session?: { harness, sessionId } }`, written at most every 400 ms while a turn streams) and restored on boot idle, with waiting asks dropped; the next turn of a restored chat uses ACP `session/load` when the harness offers `loadSession`, else starts fresh with a visible note step "The agent starts fresh". Deleting a conversation deletes its file. A turn's app tool asks end with the turn (answered cancelled), whatever ended it.
 
 | Method | Path | Body / answer |
 | --- | --- | --- |
@@ -40,13 +40,18 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 | PUT | `/api/conversations/:id/options/:optionId` | `{ value }` |
 | GET | `/api/approvals` | `Approval[]` (waiting) |
 | POST | `/api/approvals/:id` | `{ decision: "allow" \| "deny" \| <optionId> }` |
-| GET | `/api/settings` | `{ harness, model, effort, capabilities: [{ id, name, on, provider, providers:[{id,name,keys:[{name,hasKey,source}]}] }] }` |
-| PUT | `/api/settings` | partial `{ harness?, model?, effort?, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` (only key names a capability declares) -> the GET answer |
+| GET | `/api/settings` | `{ harness, model, effort, askWrites, capabilities: [{ id, name, on, provider, providers:[{id,name,keys:[{name,hasKey,source}]}] }] }` |
+| PUT | `/api/settings` | partial `{ harness?, model?, effort?, askWrites?: boolean, keys?: { NAME: value \| null }, providers?: { capId: providerId } }` (only key names a capability declares) -> the GET answer |
 | GET | `/api/tools` | app MCP server -> server, session tool token: `[{ name, description, inputSchema }]` |
+| GET, POST, DELETE | `/api/mcp-relay/:capability/:name` | harness -> server -> a remote MCP server whose key the server keeps (`HarnessMcp.secretHeaders`); header `Authorization: Bearer <session tool token>` (never `APP_TOKEN`); the upstream URL and secret headers come from the capability, never the request |
 | POST | `/api/tools/:name` | app MCP server -> server; header `Authorization: Bearer <session tool token>`, body `{ conversationId?, input }`; long waits answer `{ pending: true, callId }` after 20 s, poll `GET /api/tools/calls/:callId` |
 | ALL | `/api/copilotkit/*` | self-hosted CopilotKit runtime (AG-UI) |
 | WS | `/api/events` | JSON `SessionEvent & { conversationId }` and `{ type: "approval", approval }` fan-out (drop a subscriber whose queue passes 2000) |
 | * | `/cap/<id>/*` | capability routes |
+
+`askWrites` (default false): when true, app tools with risk `write` ask the user too, not only `ask` ones. The gate fails closed: a risk other than exactly `read`, or `write` with `askWrites` off, asks. Fields left out of a PUT stay as they are; `null`, `""` or `false` clears one.
+
+The harness process env never holds `APP_TOKEN`, `APP_*_KEY`, any `secrets` or provider `keys` name of any capability folder (listed in app.config.ts or not), other harnesses' provider keys, or any name ending in `_API_KEY`, `_KEY`, `_TOKEN`, `_SECRET`, `_SID` or `_PASSWORD` (any case; `_PUBLIC_KEY` and `_PUBLISHABLE_KEY` are kept). The harness's own provider variables are kept as inherited unless a key is chosen for it, which then replaces them all.
 
 ## Web hook for app-dev
 
@@ -54,7 +59,7 @@ Auth: `Authorization: Bearer <APP_TOKEN>` or `?token=` (WS and first page load).
 
 ## Env names
 
-`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_WORKDIR` (agent working folder, default `<data>/workspace`), `APP_WEB_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
+`APP_TOKEN`, `APP_PORT`, `APP_DATA_DIR`, `APP_WORKDIR` (agent working folder, default `<data>-workspace`, next to the data folder and never inside it), `APP_WEB_DIR`, `APP_STANDINS` (`all` or comma list), `APP_ALLOW_REAL`, `APP_DEFAULT_HARNESS`, `APP_ACP_TAP` (folder), `APP_DEV_STANDINS_ONLY`. Capability keys keep their provider's own names (`DAYTONA_API_KEY`, ...).
 
 ## Design tokens (`apps/web/src/theme/tokens.css`)
 

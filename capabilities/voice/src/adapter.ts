@@ -57,7 +57,7 @@ export interface VoiceAdapter {
  * handed to `routes`. Every call is for the conversation the page opened the socket for; the
  * server checked the token.
  */
-export type VoiceBridge = Pick<CapabilityServices, "sendToAgent" | "status" | "answer" | "cancel">;
+export type VoiceBridge = Pick<CapabilityServices, "sendToAgent" | "status" | "waiting" | "answer" | "cancel">;
 
 export const VOICE_TOOLS: VoiceTool[] = [
   {
@@ -77,7 +77,9 @@ export const VOICE_TOOLS: VoiceTool[] = [
   },
   {
     name: "answer",
-    description: "Answer a question the agent is waiting on, with one of the options it offered, after the user chose it.",
+    description:
+      "Answer a question the agent is waiting on, with one of the options it offered, after the user chose it. " +
+      "Phone calls, browser actions and app actions that send, delete or spend are answered on screen only; deny works for any.",
     parameters: {
       type: "object",
       properties: {
@@ -98,6 +100,7 @@ export const VOICE_INSTRUCTIONS = `You are the voice of a coding agent. You only
 - When the user asks for something to be done, call tell_agent with the request, then say in a few words that it is passed on.
 - When the user asks how things are going, call check_work. Never use tell_agent for a status question.
 - When the agent waits on a question, read the options briefly and call answer only with the option the user picked.
+- Phone calls, browser actions and app actions that send, delete or spend are allowed on screen only: tell the user to look there.
 - Before stop_work, ask "Stop the agent's work?" and wait for a yes.
 - Keep replies short. Never read code, logs or long text aloud; sum them up.
 - Speak the user's language.

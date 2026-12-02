@@ -5,7 +5,7 @@
 import type { Page } from "playwright-core";
 import {
   BrowserError, MAX_NODES, SCREENSHOT_QUALITY, noPage, unknownRef,
-  type BrowserAdapter, type FieldKind, type PageInfo, type Screenshot, type ScrollDirection, type Snapshot, type SnapshotNode,
+  type BrowserAdapter, type FieldKind, type Focused, type PageInfo, type Screenshot, type ScrollDirection, type Snapshot, type SnapshotNode,
 } from "./adapter.ts";
 
 const ACTION_TIMEOUT = 10_000;
@@ -43,6 +43,50 @@ function fieldKind(el: Element): string {
   return (el as HTMLElement).isContentEditable ? "text" : "";
 }
 
+/** Runs in the page: whether the element is in a form, and the attributes that say what a field is for. */
+function fieldFacts(el: Element): { inForm: boolean; hints: string } {
+  const f = (el as HTMLInputElement).form ?? el.closest("form");
+  const hints = ["name", "id", "autocomplete", "placeholder", "aria-label", "data-testid"].map((a) => el.getAttribute(a) ?? "").filter(Boolean).join(" ");
+  return { inForm: !!f, hints: hints.slice(0, 300) };
+}
+
+/**
+ * Runs in the page: the focused element, its label, and whether Enter there submits a form
+ * (and which button that presses). The label never falls back to what was typed into a field.
+ * No named inner functions: the runner may wrap those in a helper the page does not have.
+ */
+function focusFacts(): { name: string; kind: string; submits: boolean; submitLabel: string | null } | null {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body) return null;
+  const t = el.tagName;
+  const type = (el.getAttribute("type") || "text").toLowerCase();
+  const kind = t === "TEXTAREA" ? "textarea" : t === "SELECT" ? "select" : t === "INPUT" ? type : el.isContentEditable ? "text" : "";
+  const editable = t === "TEXTAREA" || el.isContentEditable;
+  const textInput = t === "INPUT" && !["submit", "button", "reset", "image", "checkbox", "radio", "file", "hidden", "range", "color"].includes(type);
+  const form = (el as HTMLInputElement).form ?? el.closest("form");
+  const inForm = !!form && (textInput || editable);
+  const btn = inForm
+    ? Array.from(form!.elements).find(
+        (e) => (e.tagName === "BUTTON" && (e as HTMLButtonElement).type === "submit") || (e.tagName === "INPUT" && ["submit", "image"].includes((e.getAttribute("type") || "").toLowerCase())),
+      )
+    : undefined;
+  const [name = "", submitName = ""] = [el, btn].map((e) => {
+    if (!e) return "";
+    const own = e.getAttribute("aria-label") || (e as HTMLInputElement).labels?.[0]?.textContent || "";
+    if (own.trim()) return own;
+    const et = (e.getAttribute("type") || "text").toLowerCase();
+    if (e.tagName === "INPUT" && ["submit", "button", "reset", "image"].includes(et)) return (e as HTMLInputElement).value || e.getAttribute("alt") || "";
+    if (e.tagName === "BUTTON" || e.tagName === "A" || e.getAttribute("role") === "button") return e.textContent || e.getAttribute("title") || "";
+    return e.getAttribute("placeholder") || e.getAttribute("title") || "";
+  });
+  return {
+    name: name.trim().slice(0, 200),
+    kind,
+    submits: inForm || editable,
+    submitLabel: inForm ? submitName.trim().slice(0, 200) : null,
+  };
+}
+
 const KINDS = new Set<FieldKind>(["text", "password", "email", "search", "number", "tel", "url", "checkbox", "radio", "select", "textarea"]);
 function toKind(raw: string): FieldKind | undefined {
   if (!raw) return undefined;
@@ -52,6 +96,8 @@ function toKind(raw: string): FieldKind | undefined {
 export abstract class PlaywrightBrowser implements BrowserAdapter {
   abstract readonly provider: string;
   protected tabs = new Map<string, Tab>();
+  /** A tab being opened, so concurrent opens of one conversation share one page (and session). */
+  private opening = new Map<string, Promise<Tab>>();
 
   /** A page for this conversation (new session or reused). */
   protected abstract openPage(cid: string): Promise<Page>;
@@ -62,12 +108,7 @@ export abstract class PlaywrightBrowser implements BrowserAdapter {
 
   async open(cid: string, url: string): Promise<PageInfo> {
     if (!/^https?:\/\//i.test(url) && !url.startsWith("data:")) throw new BrowserError(`Only http, https and data URLs open: ${url}`);
-    let tab = this.tabs.get(cid);
-    if (!tab) {
-      const page = await this.openPage(cid);
-      tab = { page, refs: new Map(), info: { url: "about:blank", title: "" }, at: Date.now() };
-      this.tabs.set(cid, tab);
-    }
+    const tab = await this.tabFor(cid);
     this.touch(cid);
     await tab.page.goto(url, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT });
     tab.refs.clear();
@@ -110,22 +151,24 @@ export abstract class PlaywrightBrowser implements BrowserAdapter {
     const tab = this.tab(cid);
     const hit = tab.refs.get(ref);
     if (!hit) return undefined;
-    // Check the field kind live: the page may have changed since the snapshot.
-    const kind = hit.pw ? (await this.kindOf(tab.page, hit.pw)) ?? hit.node.kind : hit.node.kind;
-    return { ...hit.node, kind };
+    if (!hit.pw) return { ...hit.node };
+    // Check the field live: the page may have changed since the snapshot.
+    const kind = (await this.kindOf(tab.page, hit.pw)) ?? hit.node.kind;
+    const facts = await tab.page
+      .locator(`aria-ref=${hit.pw}`)
+      .evaluate(fieldFacts, undefined, { timeout: 2_000 })
+      .catch(() => undefined);
+    // Unknown form membership counts as in a form, so an unlabeled button still asks.
+    return { ...hit.node, kind, inForm: facts?.inForm ?? true, hints: facts?.hints ?? "" };
   }
 
-  async focused(cid: string) {
+  async focused(cid: string): Promise<Focused | undefined> {
     const tab = this.tab(cid);
-    const got = await tab.page.evaluate(() => {
-      const el = document.activeElement as HTMLInputElement | null;
-      if (!el || el === document.body) return null;
-      const label = el.getAttribute("aria-label") || el.labels?.[0]?.textContent || el.value || el.textContent || "";
-      const t = el.tagName;
-      const kind = t === "TEXTAREA" ? "textarea" : t === "SELECT" ? "select" : t === "INPUT" ? (el.getAttribute("type") || "text").toLowerCase() : "";
-      return { name: String(label).trim().slice(0, 200), kind };
-    });
-    return got ? { name: got.name, kind: toKind(got.kind) } : undefined;
+    const got = await tab.page.evaluate(focusFacts);
+    if (!got) return undefined;
+    const out: Focused = { name: got.name, kind: toKind(got.kind), submits: got.submits };
+    if (got.submitLabel !== null) out.submitLabel = got.submitLabel;
+    return out;
   }
 
   async click(cid: string, ref: string): Promise<PageInfo> {
@@ -179,6 +222,8 @@ export abstract class PlaywrightBrowser implements BrowserAdapter {
   }
 
   async close(cid: string): Promise<void> {
+    // A tab still opening is closed once it is there.
+    await this.opening.get(cid)?.catch(() => undefined);
     const tab = this.tabs.get(cid);
     if (!tab) return;
     this.tabs.delete(cid);
@@ -191,6 +236,28 @@ export abstract class PlaywrightBrowser implements BrowserAdapter {
 
   protected tab(cid: string): Tab {
     return this.tabs.get(cid) ?? noPage();
+  }
+
+  /** The conversation's tab, opening it once even when several calls ask at the same time. */
+  private tabFor(cid: string): Promise<Tab> {
+    const have = this.tabs.get(cid);
+    if (have) return Promise.resolve(have);
+    let p = this.opening.get(cid);
+    if (!p) {
+      p = (async () => {
+        const page = await this.openPage(cid);
+        const tab: Tab = { page, refs: new Map(), info: { url: "about:blank", title: "" }, at: Date.now() };
+        this.tabs.set(cid, tab);
+        return tab;
+      })();
+      const mine = p;
+      this.opening.set(cid, mine);
+      void mine.then(
+        () => this.opening.get(cid) === mine && this.opening.delete(cid),
+        () => this.opening.get(cid) === mine && this.opening.delete(cid),
+      );
+    }
+    return p;
   }
 
   private locate(tab: Tab, ref: string) {

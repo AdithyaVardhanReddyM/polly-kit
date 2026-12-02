@@ -6,7 +6,9 @@ fileMatchPattern: ["capabilities/phone/**"]
 # Rules for the phone capability
 
 1. **Nothing dials before Call now.** `CallService.approve` is the only path to `PhoneClient.outbound`,
-   and `place_call` reaches it only after `ctx.ask` resolves true. `place_call` stays risk `ask`.
+   and `place_call` reaches it only after `ctx.ask` resolves true. `place_call` is risk `read` at
+   the gate so the gate shows no plainer card of its own: the editable `phone.call` card asks,
+   exactly once per call, before anything dials. Keep the `ctx.ask` in `run()` and its test.
 2. **The brief is dynamic variables only.** It never goes into the voice agent's prompt
    (`PROMPT` in `src/elevenlabs.ts` has `{{blanks}}` and fixed rules). A brief in the prompt can be
    talked out of its rules by the other side.
@@ -21,3 +23,5 @@ fileMatchPattern: ["capabilities/phone/**"]
    transcript or an error text (provider errors are reduced to one sentence).
 8. **Tests run on `FakePhone`** with `speed` and a small `pollMs`. No test reaches ElevenLabs or
    Twilio; fake `fetch` for request-shape checks.
+9. **Stand-in calls say they were simulated.** A stand-in call is marked `simulated`, and its
+   report starts with `SIMULATED`: no real call was made and nothing was booked, changed or asked.

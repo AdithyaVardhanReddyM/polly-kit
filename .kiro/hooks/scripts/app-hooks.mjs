@@ -1,15 +1,22 @@
 #!/usr/bin/env node
-// The repo's Kiro hooks: one script, one subcommand per hook (see the JSON files in .kiro/hooks/
-// and the inline hooks in .kiro/agents/*.json).
+// The repo's Kiro hooks: one script, one subcommand per hook. The standalone files in .kiro/hooks/
+// are the only place they are wired (agents carry no inline hooks, so nothing fires twice).
 //
-// Exit codes (Kiro hooks v1): 0 adds stdout to the agent's context; 2 blocks the event (PreToolUse,
-// UserPromptSubmit); any other non-zero sends stderr to the agent as an error. A guard that crashes
-// exits 0: a broken check never blocks work.
-// State (session start, test runs) lives in .kiro/hooks/.state/, which ignores itself in git.
+// What Kiro does with the result depends on the trigger (https://kiro.dev/docs/hooks/types.md):
+//   SessionStart, PostCompact  exit 0 adds stdout to the agent's context.
+//   PreToolUse                 exit 2 blocks the call and returns stderr to the agent; 0 lets it run.
+//   PostToolUse, PostFileSave, PostTaskExec
+//                              the event already happened; non-zero shows stderr as a warning.
+//   PreTaskExec                exit 2 would block the task; task-start never does.
+//   Stop                       exit 0 ends the turn and stdout is NOT read. To send the agent back
+//                              to work, print {"decision":"block","reason":"..."} and exit 0. Exit 1
+//                              also starts another turn, so the finish check never exits 1.
+// A guard or the finish check that crashes exits 0: a broken check never blocks work or loops.
+// State (session start, test runs, task start) lives in .kiro/hooks/.state/, which ignores itself in git.
 // Nothing here reads a secret's value: secret files are only checked by name.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -157,18 +164,27 @@ function pruneSessions() {
   }
 }
 
+/** The onboarding instruction while product.md still has the marker, else "". */
+function onboardingText() {
+  const product = join(ROOT, ".kiro/steering/product.md");
+  if (!existsSync(product) || !readFileSync(product, "utf8").includes(MARKER)) return "";
+  return [
+    "Start onboarding: read #onboard, ask the user What are you building?",
+    "This repo is still the template (.kiro/steering/product.md has the onboarding marker). Before anything else, follow .kiro/steering/onboard.md: ask \"What are you building?\", then a few short questions, fill product.md and tech.md, enable the capabilities, write the first spec, and stop for review.",
+  ].join("\n");
+}
+
 function firstRun() {
   pruneSessions();
-  state.write("session.json", { start: Date.now(), lastStopFingerprint: "" });
+  state.write("session.json", { start: Date.now(), lastStopFingerprint: "", stopBlocks: 0 });
   state.write("tests.json", []);
-  const product = join(ROOT, ".kiro/steering/product.md");
-  if (existsSync(product) && readFileSync(product, "utf8").includes(MARKER)) {
-    say([
-      "Start onboarding: read #onboard, ask the user What are you building?",
-      "This repo is still the template (.kiro/steering/product.md has the onboarding marker). Before anything else, follow .kiro/steering/onboard.md: ask \"What are you building?\", then a few short questions, fill product.md and tech.md, enable the capabilities, write the first spec, and stop for review.",
-    ].join("\n"));
-  }
-  process.exit(0);
+  say(onboardingText());
+}
+
+// PostCompact: the summary can drop the onboarding instruction; say it again. Unlike first-run it
+// keeps the session's test log.
+function onboardingState() {
+  say(onboardingText());
 }
 
 // ---------- guards (PreToolUse) ----------------------------------------------------------------
@@ -191,12 +207,44 @@ const SHELL_RULES = [
 ];
 const SHELL_ENV_WRITE = /(>>?|\btee\s+(-a\s+)?|\bcp\s+\S+\s+|\bmv\s+\S+\s+)\s*["']?\S*\.env(\.[\w.-]+)?["']?(\s|$|[;&|])/;
 
+// The one rebase allowed: a workflow's own worktree branch onto a base, as the IDE asks worktree
+// workflows to do at the end. The branch lives in .worktrees/<dir>, is named by a workflow
+// (.kiro/workflows/*.workflow.json), has no upstream and was never pushed (pushes are blocked), so
+// the rebase rewrites no shared history. Only `git -C <worktree> rebase <ref>` and the
+// --abort/--continue/--skip/--quit controls qualify: no -i, --onto, --exec, --root or second branch.
+const WORKFLOW_BRANCH = /^(new-feature|add-capability|harness-matrix)\//;
+const REBASE_CONTROL = new Set(["--abort", "--continue", "--skip", "--quit"]);
+const REF = /^[\w./@^~-]+$/;
+
+export function workflowRebase(segment) {
+  const m = segment.trim().match(/^git\s+-C\s+("[^"]+"|'[^']+'|\S+)\s+rebase((?:\s+\S+)*)\s*$/);
+  if (!m) return false;
+  const args = m[2].trim().split(/\s+/).filter(Boolean);
+  if (args.length !== 1 || !(REBASE_CONTROL.has(args[0]) || (!args[0].startsWith("-") && REF.test(args[0])))) return false;
+  let dir, worktrees;
+  try {
+    dir = realpathSync(resolve(ROOT, m[1].replace(/^["']|["']$/g, "")));
+    worktrees = realpathSync(join(ROOT, ".worktrees"));
+  } catch {
+    return false;
+  }
+  if (dirname(dir) !== worktrees) return false;
+  const branch = sh("git", ["-C", dir, "branch", "--show-current"]);
+  if (!branch.ok || !WORKFLOW_BRANCH.test(branch.out.trim())) return false;
+  // An upstream means the branch may be shared.
+  return !sh("git", ["-C", dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).ok;
+}
+
 function guardShell(ev) {
-  const cmd = strings(toolInput(ev)).join("\n");
-  for (const [re, why] of SHELL_RULES) if (re.test(cmd)) block(`Blocked: ${why}`);
-  const envWrite = cmd.match(SHELL_ENV_WRITE);
-  if (envWrite && !/\.env\.example\b/.test(envWrite[0])) {
-    block("Blocked: writing a .env file from the shell. .env files are the owner's; put the variable name in .env.example and ask the owner to fill in the value.");
+  const text = strings(toolInput(ev)).join("\n");
+  // Rules apply per command, as Kiro's own permission check splits compound commands.
+  for (const cmd of text.split(/&&|\|\||;|\||\n/)) {
+    if (workflowRebase(cmd)) continue;
+    for (const [re, why] of SHELL_RULES) if (re.test(cmd)) block(`Blocked: ${why}`);
+    const envWrite = cmd.match(SHELL_ENV_WRITE);
+    if (envWrite && !/\.env\.example\b/.test(envWrite[0])) {
+      block("Blocked: writing a .env file from the shell. .env files are the owner's; put the variable name in .env.example and ask the owner to fill in the value.");
+    }
   }
   process.exit(0);
 }
@@ -375,25 +423,76 @@ const TEST_CMD = /\b(vitest|tsc|node\s+--test)\b|\bpnpm\b[^\n;&|]*?\s(run\s+)?(t
 function afterShell(ev) {
   const ti = toolInput(ev);
   const cmd = strings(ti).join(" ");
-  if (!TEST_CMD.test(cmd)) process.exit(0);
+  // A run in a workflow worktree tests another checkout, not this one.
+  if (!TEST_CMD.test(cmd) || /\.worktrees\//.test(cmd)) process.exit(0);
   logTests(cmd, testAreas(cmd, ti.cwd ?? ti.working_dir ?? ev.cwd ?? ""));
   process.exit(0);
 }
 
+// ---------- spec tasks: related tests (PreTaskExec / PostTaskExec) ----------------------------
+
+// Tasks run one at a time, and the task events may not share a session id, so the task start
+// lives in the shared state folder.
+const taskFile = () => {
+  mkdirSync(STATE, { recursive: true });
+  if (!existsSync(join(STATE, ".gitignore"))) writeFileSync(join(STATE, ".gitignore"), "*\n");
+  return join(STATE, "task.json");
+};
+
+function taskStart() {
+  writeFileSync(taskFile(), JSON.stringify({ start: Date.now() }));
+  process.exit(0);
+}
+
+/** vitest related for the TypeScript files the spec task changed (since task-start). */
+function taskTests() {
+  let since;
+  try {
+    since = JSON.parse(readFileSync(taskFile(), "utf8")).start;
+  } catch {
+    since = state.read("session.json", { start: Date.now() - 3_600_000 }).start;
+  }
+  const files = changedSince(since)
+    .filter((d) => !d.gone && /\.(ts|tsx|mts)$/.test(d.file) && !d.file.endsWith(".d.ts") && packageOf(d.file))
+    .map((d) => d.file);
+  if (!files.length) process.exit(0);
+  const pkgs = [...new Set(files.map(packageOf))];
+  if (!existsSync(join(ROOT, "node_modules"))) say(`Task tests skipped: node_modules is missing (run pnpm install). Changed: ${files.join(", ")}.`);
+  const r = sh("pnpm", ["exec", "vitest", "related", "--run", "--passWithNoTests", ...files], { timeout: 270_000 });
+  if (!r.ok) fail(`Task tests: vitest related failed for the files this task changed (${files.join(", ")}):\n${tail(r.out, 40)}`);
+  logTests(`vitest related ${files.join(" ")}`, pkgs);
+  say(`Task tests: vitest related passed for ${files.length} changed file(s) in ${pkgs.join(", ")}.`);
+}
+
 // ---------- stop: the finish check -------------------------------------------------------------
 
-function typecheck(pkg) {
+// The Stop hook's timeout is 300 s (checks.json). Typecheck gets most of it; what does not fit is
+// named instead of run, so the hook is never killed half way.
+export const STOP_BUDGET_MS = 240_000;
+const TYPECHECK_MAX_MS = 150_000;
+// Each block starts another turn; after this many in a row the check stays quiet.
+export const MAX_STOP_BLOCKS = 3;
+
+function typecheck(pkg, timeout) {
   const pj = JSON.parse(readFileSync(join(ROOT, pkg, "package.json"), "utf8"));
   if (!pj.scripts?.typecheck) return { ok: true };
   if (!existsSync(join(ROOT, "node_modules"))) return { ok: true, note: `${pkg}: node_modules missing, typecheck skipped` };
-  const r = sh("pnpm", ["--dir", pkg, "typecheck"], { timeout: 240_000 });
+  const r = sh("pnpm", ["--dir", pkg, "typecheck"], { timeout });
   return r.ok ? { ok: true } : { ok: false, out: `${pkg} typecheck:\n${tail(r.out, 30)}` };
 }
 
+/** Stop: `{"decision":"block","reason"}` on stdout starts another turn with the reason. */
+function keepWorking(reason) {
+  process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+  process.exit(0);
+}
+
 function finishCheck() {
-  const session = state.read("session.json", { start: Date.now() - 3_600_000, lastStopFingerprint: "" });
+  const t0 = Date.now();
+  const session = state.read("session.json", { start: Date.now() - 3_600_000, lastStopFingerprint: "", stopBlocks: 0 });
   const changed = changedSince(session.start).filter((d) => !d.gone);
   if (!changed.length) process.exit(0);
+  // The same change set is checked once, so a block cannot loop.
   const fingerprint = changed.map((d) => `${d.file}@${Math.round(d.mtime)}`).sort().join("|");
   if (fingerprint === session.lastStopFingerprint) process.exit(0);
   state.write("session.json", { ...session, lastStopFingerprint: fingerprint });
@@ -402,21 +501,38 @@ function finishCheck() {
   const pkgs = [...new Set(files.filter((f) => /\.(ts|tsx|mts)$/.test(f)).map(packageOf).filter(Boolean))];
   const errors = [], notes = [];
   for (const p of pkgs) {
-    const r = typecheck(p);
+    const left = STOP_BUDGET_MS - (Date.now() - t0);
+    if (left < 15_000) {
+      notes.push(`${p}: typecheck not run (the finish check ran out of time); run pnpm --dir ${p} typecheck`);
+      continue;
+    }
+    const r = typecheck(p, Math.min(TYPECHECK_MAX_MS, left));
     if (!r.ok) errors.push(r.out);
     if (r.note) notes.push(r.note);
   }
   const tests = state.read("tests.json", []);
+  const lastChange = (pred) => Math.max(...changed.filter((d) => pred(d.file)).map((d) => d.mtime));
   const untested = pkgs.filter((p) => {
-    const last = Math.max(...changed.filter((d) => packageOf(d.file) === p).map((d) => d.mtime));
+    const last = lastChange((f) => packageOf(f) === p);
     return !tests.some((t) => t.at >= last && (t.areas.includes(p) || t.areas.includes("*")));
   });
+  const hookFile = (f) => f.startsWith(".kiro/hooks/scripts/");
+  const hookUntested = files.some(hookFile) && !tests.some((t) => t.at >= lastChange(hookFile) && /node\s+--test\b.*\.kiro\/hooks\//.test(t.cmd));
+
+  if (!errors.length && !untested.length && !hookUntested) {
+    state.write("session.json", { ...session, lastStopFingerprint: fingerprint, stopBlocks: 0 });
+    process.exit(0);
+  }
+  const blocks = (session.stopBlocks ?? 0) + 1;
+  state.write("session.json", { ...session, lastStopFingerprint: fingerprint, stopBlocks: blocks });
+  if (blocks > MAX_STOP_BLOCKS) process.exit(0);
+
   const lines = [`Finish check: ${files.length} files changed this session (${pkgs.join(", ") || "no TypeScript packages"}).`];
-  if (untested.length) lines.push(`- No test run after the last change in: ${untested.join(", ")}. Say so plainly in your report; do not call it tested.`);
-  if (files.some((f) => f.startsWith(".kiro/hooks/scripts/"))) lines.push("- Hook script changed: run node --test .kiro/hooks/scripts/app-hooks.test.mjs.");
+  if (untested.length) lines.push(`- No test run after the last change in: ${untested.join(", ")}. Run their tests, or say plainly in your report that they are untested.`);
+  if (hookUntested) lines.push("- Hook script changed with no test run since: run node --test .kiro/hooks/scripts/app-hooks.test.mjs.");
   notes.forEach((n) => lines.push(`- ${n}`));
-  if (errors.length) fail(`${lines.join("\n")}\n\nTypecheck failed:\n${errors.join("\n\n")}`);
-  say(lines.join("\n"));
+  if (errors.length) lines.push("", "Typecheck failed; fix it before you finish:", errors.join("\n\n"));
+  keepWorking(lines.join("\n"));
 }
 
 // ---------- dispatch ---------------------------------------------------------------------------
@@ -428,19 +544,23 @@ if (isMain) {
   SESSION = sessionIdOf(ev);
   const handlers = {
     "first-run": () => firstRun(),
+    "onboarding-state": () => onboardingState(),
     "guard-shell": () => guardShell(ev),
     "guard-secrets": () => guardSecrets(ev, argv),
     "guard-standins": () => guardStandins(ev),
     "check-rules": () => checkRules(ev, argv),
     "check-tests": () => checkTests(ev, argv),
     "after-shell": () => afterShell(ev),
+    "task-start": () => taskStart(),
+    "task-tests": () => taskTests(),
     "finish-check": () => finishCheck(),
   };
   try {
     (handlers[cmd] ?? (() => fail(`app-hooks: unknown command ${cmd}`)))();
   } catch (e) {
-    // A broken check must never block work: report it and let the event through.
+    // A broken check must never block work: report it and let the event through. On Stop, exit 1
+    // would start another turn, so the finish check exits 0 too.
     process.stderr.write(`app-hooks ${cmd} failed: ${e?.message ?? e}\n`);
-    process.exit(cmd?.startsWith("guard") ? 0 : 1);
+    process.exit(cmd?.startsWith("guard") || cmd === "finish-check" || cmd === "task-start" ? 0 : 1);
   }
 }

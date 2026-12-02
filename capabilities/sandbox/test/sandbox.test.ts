@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { pickProvider, type ToolContext } from "@polly-kit/capability-kit";
 import cap, { SECRETS, sandboxTools } from "../capability.ts";
-import { labelsFor, makeAdapter } from "../src/adapter.ts";
-import { createStandin, standinDriver } from "../src/standin.ts";
+import { labelsFor, makeAdapter, type Driver } from "../src/adapter.ts";
+import { createStandin, standinDriver, type StandinBox } from "../src/standin.ts";
 
 const ctx = (conversationId: string): ToolContext => ({ conversationId, ask: async () => false, signal: new AbortController().signal });
 
@@ -61,6 +61,85 @@ describe("adapter", () => {
   });
 });
 
+describe("stale handles", () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("finds and starts a sandbox again after the provider stopped it behind the adapter's back", async () => {
+    const d = standinDriver();
+    const a = makeAdapter(d, { installId: "i" });
+    await a.writeFile("c1", "notes.md", "kept");
+    d.boxes[0]!.state = "stopped";
+    expect(await a.readFile("c1", "notes.md")).toBe("kept");
+    expect(d.boxes[0]!.state).toBe("started");
+    d.boxes[0]!.state = "stopped";
+    expect((await a.run("c1", "cat notes.md")).stdout).toBe("kept");
+  });
+
+  it("creates a new sandbox when the held one was deleted, and retries only once", async () => {
+    const d = standinDriver();
+    const a = makeAdapter(d, { installId: "i" });
+    await a.ensure("c1");
+    d.boxes.splice(0);
+    expect((await a.run("c1", "pwd")).exitCode).toBe(0);
+    expect(d.boxes).toHaveLength(1);
+    // A driver that always fails: one retry, then the error, in words.
+    let runs = 0;
+    const broken: Driver<StandinBox> = { ...standinDriver(), run: async () => { runs++; throw new Error("gone"); } };
+    const b = makeAdapter(broken, { installId: "i" });
+    await b.ensure("c1");
+    await expect(b.run("c1", "pwd")).rejects.toThrow("The stand-in sandbox could not run the command.");
+    expect(runs).toBe(2);
+  });
+
+  it("does not retry a timeout or a missing file", async () => {
+    let runs = 0;
+    const d: Driver<StandinBox> = {
+      ...standinDriver(),
+      run: async () => { runs++; throw Object.assign(new Error("slow"), { name: "TimeoutError" }); },
+    };
+    const a = makeAdapter(d, { installId: "i" });
+    await a.ensure("c1");
+    await expect(a.run("c1", "sleep 999")).rejects.toThrow(/took too long/);
+    expect(runs).toBe(1);
+    let finds = 0;
+    const s = standinDriver();
+    const counted = makeAdapter({ ...s, find: (l) => (finds++, s.find(l)) }, { installId: "i" });
+    await counted.ensure("c1");
+    await expect(counted.readFile("c1", "missing.txt")).rejects.toThrow(/not found/);
+    expect(finds).toBe(1);
+  });
+
+  it("stops trusting a held handle after the idle window when the provider stops sandboxes itself", async () => {
+    let finds = 0;
+    const s = standinDriver();
+    const d: Driver<StandinBox> = { ...s, nativeAutoStop: true, find: (l) => (finds++, s.find(l)) };
+    const a = makeAdapter(d, { installId: "i", idleStopMs: 40 });
+    await a.ensure("c1");
+    expect(a.active("c1")).toBe(true);
+    await wait(60);
+    expect(a.active("c1")).toBe(false);
+    s.boxes[0]!.state = "stopped"; // what the provider's own idle stop did
+    expect((await a.run("c1", "pwd")).exitCode).toBe(0);
+    expect(finds).toBe(2);
+    expect(s.boxes[0]!.state).toBe("started");
+  });
+
+  it("listing files for the panel neither starts a sandbox nor keeps it awake", async () => {
+    const d = standinDriver();
+    const a = makeAdapter(d, { installId: "i", idleStopMs: 60 });
+    await expect(a.listFiles("c1")).rejects.toThrow(/not running/);
+    expect(d.boxes).toHaveLength(0);
+    await a.writeFile("c1", "a.txt", "x");
+    expect((await a.listFiles("c1")).map((f) => f.name)).toContain("a.txt");
+    for (let i = 0; i < 8; i++) {
+      await wait(15);
+      await a.listFiles("c1").catch(() => undefined);
+    }
+    expect(a.active("c1")).toBe(false);
+    expect(d.boxes[0]!.state).toBe("stopped");
+  });
+});
+
 describe("routes", () => {
   it("removes a conversation's sandbox when the conversation is deleted", async () => {
     const a = createStandin("install-r");
@@ -68,7 +147,7 @@ describe("routes", () => {
     let removed: ((id: string) => void) | undefined;
     const noop = async () => {};
     cap.routes!({ get: () => {}, post: () => {}, ws: () => {} }, a, {
-      sendToAgent: noop, status: async () => "", answer: noop, cancel: noop,
+      sendToAgent: noop, status: async () => "", waiting: async () => [], answer: noop, cancel: noop,
       onConversationRemoved: (cb) => ((removed = cb), () => {}),
     });
     expect(a.active("c1")).toBe(true);

@@ -18,12 +18,14 @@ see and edit every entry. The app talks to one interface, `MemoryAdapter`
 | Provider | Id | Keys | What it is |
 | --- | --- | --- | --- |
 | File memory | `file` (and the stand-in) | none | Markdown files in `<dataDir>/memory/` |
-| Glen | `glen` | `GLEN_API_KEY`, `GLEN_ORG_ID` | Team memory for coding agents, a remote MCP server added to the harness session; the app's own list stays in file memory |
+| Glen | `glen` | `GLEN_API_KEY`, `GLEN_ORG_ID` | Team memory for coding agents, a remote MCP server on the harness session through the server's relay (the key stays on the server); the app's own list stays in file memory |
 | Mem0 | `mem0` | `MEM0_API_KEY` | Mem0 Platform (cloud), `MemoryClient` |
 | Zep | `zep` | `ZEP_API_KEY` | Zep Cloud, user graph episodes |
 
 File memory is listed first and has no keys, so it is the default. A cloud provider runs only
-when the user picks it in Settings and its keys are set. `APP_STANDINS=all` (or `memory`) forces
+when the user picks it in Settings and its keys are set; picked with a key missing, Settings shows
+the missing key names as the capability's problem (`ProviderKeysMissing`) instead of quietly using
+file memory. `APP_STANDINS=all` (or `memory`) forces
 file memory. Moving the user's memory to a cloud service is their choice, never automatic.
 
 ## The adapter
@@ -107,11 +109,17 @@ panel are `src=user by=user`.
 - **Zep episodes cannot change their text** (`episode.update` patches metadata only). An edit
   adds a new episode and deletes the old one, so the id changes. Metadata is capped at 10 keys;
   the adapter uses `pk_section`, `pk_src`, `pk_by`.
+- **Reads page through every entry.** Mem0 `getAll` takes `page` and `pageSize` (200) and the
+  adapter follows `next` (the platform may serve fewer than asked for), up to 10 pages. Zep's
+  `graph.episode.list` returns a pager whose `.data` is the first page only; the adapter iterates
+  it, up to 2000 episodes. A full memory is far below either cap.
 - **Mem0 and Zep keep the journal in local file memory.** It is a day log, not a fact store.
 - **Glen is not an app memory store.** It records coding-agent sessions for a team. Its provider
-  only adds `{ name: "glen", type: "http", url: "https://mcp.tryglen.com/mcp", headers: { "x-api-key", "x-glen-org-id" } }`
-  to `session/new`; the URL must be exact (OAuth audience). The harness then holds the key in its
-  MCP config. Without `x-glen-org-id` Glen answers 401.
+  only adds `{ name: "glen", type: "http", url: "https://mcp.tryglen.com/mcp", secretHeaders: { "x-api-key", "x-glen-org-id" } }`;
+  the URL must be exact (OAuth audience). Because the headers are secret, the harness gets a
+  local relay URL (`/api/mcp-relay/memory/glen`) and its session's tool token instead, and the
+  server adds the headers on the way out (`apps/server/src/mcp-relay.ts`): the agent never holds
+  the key. Without `x-glen-org-id` Glen answers 401.
 - **`mem0ai` pulls `better-sqlite3`** for its OSS mode; pnpm skips its build script. Only the
   cloud `MemoryClient` is used, so nothing needs it.
 

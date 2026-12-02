@@ -162,7 +162,7 @@ export function integrationTools(a: IntegrationsAdapter): ToolDef[] {
         await ensureLinked(app, info.name, ctx);
         const found = await a.action(user, app, action);
         if (!found) throw new IntegrationsError(`${info.name} has no action ${action}. Call app_find_actions first.`);
-        const cls = classify(app, action, found.hints);
+        const cls = classify(app, action, found.hints, args);
         await allowed(app, info.name, action, args, cls, ctx);
         if (ctx.signal.aborted) throw new IntegrationsError("The request was cancelled.");
         return dataOut(app, await a.run(user, app, action, args));

@@ -20,7 +20,7 @@ You are working on the browser capability of a polly-kit app: `capabilities/brow
 | `src/playwright-page.ts` | Shared logic for real providers on a playwright-core `Page` |
 | `src/browserbase.ts` | Browserbase session + `connectOverCDP` |
 | `src/local.ts` | Installed Chrome with a profile folder in the app data dir |
-| `src/risk.ts` | The risk table (password, danger words) |
+| `src/risk.ts` | The risk table (password and card fields, danger words, Enter in forms, private hosts) |
 | `src/tools.ts` | The eight `browser_*` tools |
 | `ui/` | Side panel (URL + last screenshot), step renderers, settings |
 

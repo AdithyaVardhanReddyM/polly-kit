@@ -10,26 +10,32 @@ import { AUTO_STOP_MINUTES, makeAdapter, type Driver, type SandboxAdapter } from
 const CREATE_TIMEOUT_S = 120;
 const START_TIMEOUT_S = 120;
 const DELETE_TIMEOUT_S = 120;
+/** States a sandbox does not come back from: skipped, so a new one is created. */
+const GONE = new Set(["destroyed", "destroying"]);
+const BROKEN = new Set(["error", "build_failed"]);
 
 export function createDaytona(cfg: ProviderConfig): SandboxAdapter {
   // Key from Settings or env, passed explicitly. Nothing else of ours reaches the SDK.
   const root = new Daytona({ apiKey: cfg.keys.DAYTONA_API_KEY ?? "" });
   const client = () => root.v0;
 
-  const first = async (labels: Record<string, string>) => {
-    for await (const s of client().list({ labels })) return s;
-    return undefined;
-  };
 
   const driver: Driver<Sandbox> = {
     id: "daytona",
     name: "Daytona",
     nativeAutoStop: true,
     async find(labels) {
-      const s = await first(labels);
-      if (!s) return undefined;
-      if (s.state !== "started") await client().start(s, START_TIMEOUT_S);
-      return s;
+      for await (const s of client().list({ labels })) {
+        if (GONE.has(s.state ?? "")) continue;
+        if (BROKEN.has(s.state ?? "")) {
+          // It cannot start again: delete it (without waiting) so the adapter creates a new one.
+          await client().delete(s, DELETE_TIMEOUT_S, false).catch(() => undefined);
+          continue;
+        }
+        if (s.state !== "started") await client().start(s, START_TIMEOUT_S);
+        return s;
+      }
+      return undefined;
     },
     async create(labels) {
       // No envVars, no secrets: the sandbox never sees an app key.

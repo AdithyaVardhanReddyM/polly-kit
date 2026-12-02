@@ -19,7 +19,7 @@ fileMatchPattern: ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "**/test/
 | --- | --- |
 | `APP_STANDINS=all` | every capability uses its stand-in (tests, app-dev, CI) |
 | `APP_STANDINS=voice,phone` | only those use stand-ins; the rest pick a real provider when its keys are set |
-| unset | a real provider when all its keys are set, else the stand-in |
+| unset | the provider the user chose in Settings; if one of its keys is missing, `pickProvider` throws `ProviderKeysMissing` (shown as the capability's problem in Settings), never a quiet stand-in. With none chosen: the first provider with all its keys set, else the stand-in |
 | `APP_DEV_STANDINS_ONLY=1` | app-dev refuses to turn any stand-in off (set for every custom agent) |
 | `APP_ALLOW_REAL=1` | the owner's explicit opt-out of that lock; never set it yourself |
 

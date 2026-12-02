@@ -28,11 +28,13 @@ shells/macos/             project.yml, App/, Features/, KitCore/, Tests/
 powers/acp-app-kit/       vendored Power: ACP lessons, skills, the `acp` MCP server
 powers/<capability>/      plugin.json  mcp.json?  dev.kiro/  skills/  workflow-step.md
 tools/dev-mcp/            app-dev MCP server; run folders in .runs/ (git-ignored)
-.kiro/steering/           these docs
-.kiro/agents/             builder, ui, harness, capabilities, ship (+ prompts/)
-.kiro/hooks/              first-run.json, guards.json, checks.json, scripts/app-hooks.mjs
-.kiro/workflows/          add-capability, new-feature, harness-matrix
-.kiro/settings/mcp.json   acp + app-dev
+.kiro/steering/           these docs; power-<id>.md pull in each Power's steering by reference
+.kiro/skills/             one pointer per Power skill, so Kiro finds them in this repo
+.kiro/agents/             builder (the default), ui, harness, capabilities, ship (+ prompts/)
+.kiro/hooks/              first-run.json, guards.json, checks.json, scripts/app-hooks.mjs (the only hook wiring)
+.kiro/workflows/          add-capability, new-feature, harness-matrix; runs in .agents/<workflow>/run/
+.kiro/settings/           mcp.json (acp + app-dev), cli.json (default agent)
+.kiroignore               files the agent never reads (.env*, keys, the settings file)
 .kiro/specs/<slug>/       requirements.md, design.md, tasks.md, .config.kiro
 ```
 

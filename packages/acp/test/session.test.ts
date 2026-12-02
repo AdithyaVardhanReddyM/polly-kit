@@ -231,6 +231,20 @@ describe("session setup", () => {
     expect(t.lastState()?.error).toBe("Fake agent took too long to start.");
   });
 
+  it("cancel during a slow start kills the harness: idle, not stuck", async () => {
+    const t = make(undefined, { command: [process.execPath, "-e", "setInterval(() => {}, 1000)"], startTimeoutMs: 20_000, stopGraceMs: 200 });
+    const turn = t.send("hi");
+    await until(() => t.runner.current !== null);
+    await new Promise((r) => setTimeout(r, 200));
+    const started = Date.now();
+    await t.runner.cancel();
+    await turn;
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(t.lastState()?.state).toBe("idle");
+    expect(t.steps().some((x) => x.title === "Could not answer")).toBe(false);
+    expect(t.runner.current).toBeNull();
+  });
+
   it("drains stderr and keeps the tail", async () => {
     const s = new AcpSession({ harness: fake, cwd: tmpdir(), conversationId: "c", onEvent: () => {}, approve: async () => null, tapDir: null });
     await s.start();

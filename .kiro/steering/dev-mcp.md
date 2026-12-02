@@ -6,7 +6,7 @@ description: Run, drive, screenshot and check the app from a coding agent with t
 
 # app-dev (the dev tool server)
 
-How to run the app, drive it and look at it from a coding agent, then fix what you find in the same turn. Written from `.kiro/specs/starter-template/design.md`, 2026-12-02; the tool list is the design's. Once `tools/dev-mcp/src/tools.ts` exists it is the source of truth: if it differs from this page, update this page.
+How to run the app, drive it and look at it from a coding agent, then fix what you find in the same turn. Written from `.kiro/specs/starter-template/design.md` and the tool definitions, 2026-12-02. The `defineTool` calls in `tools/dev-mcp/src/{stack,page,agents,scenario}/tools.ts` are the source of truth (each tool's own description is what the agent sees); if they differ from this page, update this page.
 
 ## What it is and is not
 
@@ -20,7 +20,7 @@ How to run the app, drive it and look at it from a coding agent, then fix what y
 
 | Where | How |
 | --- | --- |
-| Kiro in this repo | `.kiro/settings/mcp.json` lists `app-dev`: `pnpm --dir tools/dev-mcp start`, env `APP_REPO_ROOT=.` |
+| Kiro in this repo | `.kiro/settings/mcp.json` lists `app-dev`: `pnpm --dir tools/dev-mcp start`, env `APP_REPO_ROOT=.` and `APP_DEV_STANDINS_ONLY=1` |
 | Custom agents | each agent's own `mcpServers.app-dev` entry, with `APP_DEV_STANDINS_ONLY=1` |
 | `pnpm` not found | the client's PATH may lack it; use the full path to pnpm as the command |
 
@@ -45,7 +45,7 @@ Every tool returns short JSON. A failure is `{ ok: false, error: "<words>" }`, n
 | --- | --- | --- |
 | `page_open` | `route?`, `width?`, `height?`, `name?` | Opens the app in headless Chrome with the secret, waits for `window.__app.ready`; returns id, load time, console errors |
 | `page_close` | `id` | Closes one page |
-| `do` | `page?`, `steps` | Real input in order: `{ click: selector }`, `{ type: { selector, text } }`, `{ key: "Enter" }`, `{ wait: ms \| selector }`. Stops at the first failure and names it |
+| `do` | `page?`, `steps` | Real input in order (1 to 100 steps): `{ click: selector }` or `{ click: { text } }`, `{ type: { selector, text } }`, `{ key: "Enter" }`, `{ wait: ms \| selector }`. Stops at the first failure and names it |
 | `state` | `page?` | `window.__app.state()`: `route, conversationId, items, approvals, panel` |
 | `screenshot` | `page?`, `name?`, `selector?` | PNG in the run folder; returns its path. Read the image before saying how it looks |
 
@@ -53,20 +53,20 @@ Every tool returns short JSON. A failure is `{ ok: false, error: "<words>" }`, n
 
 | Tool | Args | Does |
 | --- | --- | --- |
-| `agent_send` | `text`, `conversationId?`, `harness?` (default `fake`) | Sends a message, waits for the turn to end or an ask; returns items and stop reason |
+| `agent_send` | `text`, `conversationId?`, `harness?` (default `fake`), `timeoutMs?` (default 60000, max 600000) | Sends a message, waits for the turn to end or an ask; returns items and stop reason. On timeout the turn keeps running: `agent_events` reads it, `agent_cancel` stops it |
 | `agent_events` | `conversationId`, `since?` | The conversation's events (AG-UI and approvals) |
-| `agent_cancel` | `conversationId` | Cancels the turn |
+| `agent_cancel` | `conversationId` | Cancels the turn; waits up to 10 s for it to stop |
 | `approvals_list` | none | Waiting asks |
-| `approval_answer` | `id`, `decision` (`allow`, `deny` or an option id) | Answers one ask |
+| `approval_answer` | `id`, `decision` (`allow`, `deny` or an option id), `timeoutMs?` (default 60000) | Answers one ask, then waits for the turn to end or ask again |
 | `acp_log` | `conversationId?`, `last?` | Summary of the wire tap for the run: methods, update kinds, tool names, errors |
-| `harness_check` | `harnesses?` (default installed) | initialize + `session/new` on each, no prompt, no spend |
+| `harness_check` | `harnesses?` (default installed), `probe?` (default false) | The harnesses the server sees (or detected here when it is down). With `probe: true`, also initialize + `session/new` on each, no prompt, no spend |
 
 ### scenarios
 
 | Tool | Args | Does |
 | --- | --- | --- |
 | `scenario_list` | `tags?` | Scenario files in `tools/dev-mcp/scenarios/` |
-| `scenario_run` | `name` or `tags`, `standins?` | Runs them; writes `report.json` and `junit.xml` in the run folder. The same stand-in lock as `stack_up` applies |
+| `scenario_run` | `name` or `tags` (default all), `standins?`, `stopOnFail?` | Runs them on one stack; writes `report.json` and `junit.xml` in the run folder. `stopOnFail: true` skips the rest after the first failure. The same stand-in lock as `stack_up` applies |
 
 ## Run folder
 

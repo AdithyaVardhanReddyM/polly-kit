@@ -1,11 +1,13 @@
 // Built-in pages served from memory, so the whole browser path runs with no key and no network.
 // Pages: /search (search box), /form (email, password, Submit), /list (links and a Delete button),
-// /long (more nodes than one snapshot holds). Any other URL opens the stand-in home page.
+// /long (more nodes than one snapshot holds), /checkout (card fields, Pay now), /chat (a message
+// box that sends on Enter), /subscribe (a form whose only button has no label).
+// Any other URL opens the stand-in home page.
 
 import type { ProviderConfig } from "@polly-kit/capability-kit";
 import {
   BrowserError, MAX_NODES, noPage, unknownRef,
-  type BrowserAdapter, type FieldKind, type PageInfo, type Screenshot, type ScrollDirection, type Snapshot, type SnapshotNode,
+  type BrowserAdapter, type FieldKind, type Focused, type PageInfo, type Screenshot, type ScrollDirection, type Snapshot, type SnapshotNode,
 } from "./adapter.ts";
 import { isEnter } from "./risk.ts";
 import { STANDIN_JPEG } from "./standin-image.ts";
@@ -15,10 +17,12 @@ export const STANDIN_ORIGIN = "https://standin.test";
 interface El {
   role: string;
   name: string;
-  field?: { id: string; kind: FieldKind };
+  field?: { id: string; kind: FieldKind; hints?: string };
   url?: string; // links
   go?: (f: Fields) => string; // buttons
-  submit?: boolean; // the button Enter presses
+  submit?: boolean; // the button Enter presses in its form
+  form?: string; // id of the form the element sits in
+  enter?: (f: Fields) => string; // a field that sends on Enter by itself (a chat box)
   children?: El[];
 }
 type Fields = Record<string, string>;
@@ -32,8 +36,8 @@ function render(url: URL): Page {
   const p = url.pathname;
   if (p === "/search") return {
     title: "Search",
-    body: [heading("Search"), { role: "textbox", name: "Search", field: { id: "q", kind: "search" } },
-      { role: "button", name: "Search", submit: true, go: (v) => `/results?q=${encodeURIComponent(v.q ?? "")}` }],
+    body: [heading("Search"), { role: "textbox", name: "Search", form: "search", field: { id: "q", kind: "search" } },
+      { role: "button", name: "Search", form: "search", submit: true, go: (v) => `/results?q=${encodeURIComponent(v.q ?? "")}` }],
   };
   if (p === "/results") {
     const q = url.searchParams.get("q") ?? "";
@@ -45,10 +49,32 @@ function render(url: URL): Page {
   if (p === "/form") return {
     title: "Sign in",
     body: [heading("Sign in"),
-      { role: "textbox", name: "Email", field: { id: "email", kind: "email" } },
-      { role: "textbox", name: "Password", field: { id: "password", kind: "password" } },
-      { role: "button", name: "Submit", submit: true, go: (v) => `/done?email=${encodeURIComponent(v.email ?? "")}` }],
+      { role: "textbox", name: "Email", form: "signin", field: { id: "email", kind: "email" } },
+      { role: "textbox", name: "Password", form: "signin", field: { id: "password", kind: "password" } },
+      { role: "button", name: "Submit", form: "signin", submit: true, go: (v) => `/done?email=${encodeURIComponent(v.email ?? "")}` }],
   };
+  if (p === "/checkout") return {
+    title: "Checkout",
+    body: [heading("Checkout"),
+      { role: "textbox", name: "Name on card", form: "pay", field: { id: "name", kind: "text", hints: "name cc-name" } },
+      { role: "textbox", name: "Number", form: "pay", field: { id: "card", kind: "text", hints: "cardnumber cc-number" } },
+      { role: "button", name: "Pay now", form: "pay", submit: true, go: () => "/checkout/paid" }],
+  };
+  if (p === "/checkout/paid") return { title: "Paid", body: [heading("Paid"), text("The stand-in took no money.")] };
+  if (p === "/chat") return {
+    title: "Chat",
+    body: [heading("Chat"),
+      { role: "textbox", name: "Message", field: { id: "msg", kind: "textarea" }, enter: (v) => `/chat/sent?m=${encodeURIComponent(v.msg ?? "")}` },
+      { role: "button", name: "Send", go: (v) => `/chat/sent?m=${encodeURIComponent(v.msg ?? "")}` }],
+  };
+  if (p === "/chat/sent") return { title: "Chat", body: [heading("Chat"), text(`Sent: ${url.searchParams.get("m") ?? ""}`)] };
+  if (p === "/subscribe") return {
+    title: "Newsletter",
+    body: [heading("Newsletter"),
+      { role: "textbox", name: "Email", form: "news", field: { id: "email", kind: "email" } },
+      { role: "button", name: "", form: "news", submit: true, go: () => "/subscribe/done" }],
+  };
+  if (p === "/subscribe/done") return { title: "Newsletter", body: [heading("Newsletter"), text("Subscribed.")] };
   if (p === "/done") return { title: "Signed in", body: [heading("Signed in"), text(`Welcome, ${url.searchParams.get("email") || "guest"}.`)] };
   if (p === "/list") return {
     title: "Items",
@@ -65,7 +91,8 @@ function render(url: URL): Page {
   const asked = url.origin === STANDIN_ORIGIN ? "" : ` You asked for ${url.href}; the stand-in opens no real site.`;
   return {
     title: "Stand-in browser",
-    body: [heading("Stand-in browser"), text(`Built-in pages only.${asked}`), link("Search", "/search"), link("Sign-in form", "/form"), link("Item list", "/list")],
+    body: [heading("Stand-in browser"), text(`Built-in pages only.${asked}`), link("Search", "/search"), link("Sign-in form", "/form"), link("Item list", "/list"),
+      link("Checkout", "/checkout"), link("Chat", "/chat"), link("Newsletter", "/subscribe")],
   };
 }
 
@@ -111,21 +138,33 @@ export class StandinBrowser implements BrowserAdapter {
   async describe(cid: string, ref: string): Promise<SnapshotNode | undefined> {
     const tab = this.tab(cid);
     const el = tab.refs.get(ref);
-    return el && this.node(tab, el, ref, 0);
+    return el && { ...this.node(tab, el, ref, 0), inForm: !!el.form, hints: el.field?.hints ?? "" };
   }
 
-  async focused(cid: string) {
+  async focused(cid: string): Promise<Focused | undefined> {
     const tab = this.tab(cid);
-    const el = tab.focus ? this.find(tab.page.body, (e) => e.field?.id === tab.focus) : undefined;
-    return el && { name: el.name, kind: el.field?.kind };
+    const el = this.focusedEl(tab);
+    if (!el) return undefined;
+    const out: Focused = { name: el.name, kind: el.field?.kind };
+    if (el.form) {
+      const submit = this.find(tab.page.body, (e) => !!e.submit && e.form === el.form);
+      out.submits = true;
+      out.submitLabel = submit?.name ?? "";
+    } else if (el.field?.kind === "textarea" || el.enter) {
+      out.submits = true;
+    }
+    return out;
   }
 
   async click(cid: string, ref: string): Promise<PageInfo> {
     const tab = this.tab(cid);
     const el = tab.refs.get(ref) ?? unknownRef(ref);
+    if (el.field) {
+      tab.focus = el.field.id;
+      return this.info(tab);
+    }
     if (el.url) return this.go(tab, el.url);
     if (el.go) return this.go(tab, STANDIN_ORIGIN + el.go(tab.fields));
-    if (el.field) tab.focus = el.field.id;
     return this.info(tab);
   }
 
@@ -140,8 +179,10 @@ export class StandinBrowser implements BrowserAdapter {
 
   async press(cid: string, key: string): Promise<PageInfo> {
     const tab = this.tab(cid);
-    if (isEnter(key) && tab.focus) {
-      const submit = this.find(tab.page.body, (e) => !!e.submit);
+    const el = isEnter(key) ? this.focusedEl(tab) : undefined;
+    if (el?.enter) return this.go(tab, STANDIN_ORIGIN + el.enter(tab.fields));
+    if (el?.form) {
+      const submit = this.find(tab.page.body, (e) => !!e.submit && e.form === el.form);
       if (submit?.go) return this.go(tab, STANDIN_ORIGIN + submit.go(tab.fields));
     }
     return this.info(tab);
@@ -212,6 +253,10 @@ export class StandinBrowser implements BrowserAdapter {
     if (el.field) { n.kind = el.field.kind; n.value = tab.fields[el.field.id] ?? ""; }
     if (el.url) n.url = el.url;
     return n;
+  }
+
+  private focusedEl(tab: Tab): El | undefined {
+    return tab.focus ? this.find(tab.page.body, (e) => e.field?.id === tab.focus) : undefined;
   }
 
   private find(els: El[], pred: (e: El) => boolean): El | undefined {

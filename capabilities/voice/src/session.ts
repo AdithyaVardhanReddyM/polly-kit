@@ -4,7 +4,7 @@
 // Server -> page: binary 24 kHz mono PCM16; JSON {type:"transcript",who,text} | {type:"error",message}
 //                 | {type:"state",state}.
 
-import { asData, type CapabilitySocket } from "@polly-kit/capability-kit";
+import { asData, type CapabilitySocket, type WaitingApproval } from "@polly-kit/capability-kit";
 import { VOICE_INSTRUCTIONS, VOICE_TOOLS, type VoiceAdapter, type VoiceBridge, type VoiceSession, type VoiceToolCall } from "./adapter.ts";
 import { TurnAudio } from "./tap.ts";
 
@@ -21,6 +21,36 @@ const MAX_INSTRUCTION_CHARS = 4000;
 
 export const START_FAILED = "The voice could not start. Check the voice key in Settings, or try again.";
 const TOOL_FAILED = "That did not work. Tell the user in a few words.";
+export const NOT_WAITING = "That question is not waiting any more. Check the work for what is.";
+export const ON_SCREEN = "That one is answered on screen only. Tell the user it is waiting there for them.";
+
+// Approvals the voice never allows, told apart by the server's card data, never by titles (a
+// page or a model can shape a title). Screen only: phone calls, browser actions, linking an app,
+// integration actions that always ask, the gate's plain card for those tools, and any rich card
+// this file does not know. Harness asks and the gate's plain card for other tools are fine.
+// Saying no is always allowed.
+const SCREEN_ONLY_CARDS = new Set(["phone.call", "browser.action", "integrations.connect"]);
+const SCREEN_ONLY_TOOLS = /^(place_call|app_run|browser_[a-z_]+)$/;
+
+function screenOnly(a: WaitingApproval): boolean {
+  if (!a.card) return false; // a harness ask: a file edit or a command
+  if (SCREEN_ONLY_CARDS.has(a.card)) return true;
+  if (a.card === "integrations.run") {
+    // A grant for reading or changing things may be given by voice; an action that always asks may not.
+    const cls = (a.data as { class?: unknown } | undefined)?.class;
+    return cls !== "read" && cls !== "write";
+  }
+  if (a.card.startsWith("tool.")) return SCREEN_ONLY_TOOLS.test(a.card.slice(5));
+  return true; // a card this file does not know
+}
+
+/** True when the voice may give `decision` on approval `id`, among the conversation's waiting ones. */
+export function voiceMayAnswer(waiting: readonly WaitingApproval[], id: string, decision: string): boolean {
+  const a = waiting.find((x) => x.id === id);
+  if (!a) return false;
+  if (decision === "deny") return true;
+  return !screenOnly(a);
+}
 
 export function runVoiceLive(sock: CapabilitySocket, adapter: VoiceAdapter, bridge: VoiceBridge, conversationId: string): void {
   let session: VoiceSession | null = null;
@@ -66,6 +96,9 @@ export function runVoiceLive(sock: CapabilitySocket, adapter: VoiceAdapter, brid
           const id = typeof a.approval_id === "string" ? a.approval_id : "";
           const decision = typeof a.decision === "string" ? a.decision : "";
           if (!id || !decision) return "An approval id and a decision are needed.";
+          const waiting = await bridge.waiting(conversationId);
+          if (!waiting.some((w) => w.id === id)) return NOT_WAITING;
+          if (!voiceMayAnswer(waiting, id, decision)) return ON_SCREEN;
           await bridge.answer(id, decision, conversationId);
           return "Answered.";
         }

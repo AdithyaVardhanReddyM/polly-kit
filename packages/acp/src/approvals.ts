@@ -6,9 +6,11 @@ import type { Approval, ApprovalOption } from "./items.ts";
 import { clip } from "./turn.ts";
 
 let approvalSeq = 0;
+/** Differs per process, so an id never repeats one in a chat restored from before a restart. */
+export const RUN_TAG = Math.random().toString(36).slice(2, 6);
 export function nextApprovalId(): string {
   approvalSeq += 1;
-  return `apr-${approvalSeq}`;
+  return `apr-${RUN_TAG}${approvalSeq}`;
 }
 
 const OPTION_KINDS = new Set<ApprovalOption["kind"]>(["allow_once", "allow_always", "reject_once", "reject_always"]);

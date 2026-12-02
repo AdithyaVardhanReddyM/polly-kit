@@ -27,8 +27,8 @@ screen and the AI disclosure are not optional.
 
 ## Tools the agent gets (app MCP server)
 
-`place_call` (risk `ask`: posts the `phone.call` card and waits; returns the result as data when the
-call ends) and `get_call` (read; only calls of the asking conversation).
+`place_call` (risk `read` at the gate; the tool itself posts the `phone.call` card once and waits;
+returns the result as data when the call ends) and `get_call` (read; only calls of the asking conversation).
 
 ## Rules while this power is active
 

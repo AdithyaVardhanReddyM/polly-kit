@@ -1,0 +1,20 @@
+{
+  "name": "tour: every part of a turn",
+  "description": "The practice agent's tour: thinking, a plan that moves, a read, a command, then a write that waits on approval. Allowing it finishes the turn with the diff and a summary table.",
+  "tags": ["agent", "approvals", "tour"],
+  "stack": { "parts": ["server"] },
+  "steps": [
+    {
+      "tool": "agent_send",
+      "args": { "text": "Tour: show me every part of a turn", "timeoutMs": 30000 },
+      "save": "sent",
+      "expect": [{ "path": "waitingOn", "equals": "approval" }, { "path": "approvals.0.title", "equals": "Write NOTES.md" }]
+    },
+    {
+      "tool": "approval_answer",
+      "args": { "id": "${sent.approvals.0.id}", "decision": "allow", "timeoutMs": 30000 },
+      "expect": [{ "path": "ended", "equals": true }, { "path": "reply", "matches": "after you allowed it" }]
+    },
+    { "tool": "approvals_list", "expect": { "path": "count", "equals": 0 } }
+  ]
+}

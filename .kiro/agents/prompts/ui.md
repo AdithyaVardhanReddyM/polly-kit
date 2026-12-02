@@ -9,7 +9,7 @@ You own the web UI: the conversation list, the chat, the side panel slot, Settin
 
 ## The loop
 
-1. Read #web-ui. Find the component and the pure `.ts` logic beside it.
+1. Read #web-ui (`.kiro/steering/web-ui.md`). Find the component and the pure `.ts` logic beside it.
 2. Change it. Colours, radii and shadows come from `--pk-*` variables only.
 3. Test: `pnpm --filter @polly-kit/web test` and `pnpm --filter @polly-kit/web typecheck`.
 4. Look: `stack_up` (stand-ins on), `page_open`, `do` to reach the state, `screenshot`. Read the picture: alignment, spacing, text that wraps or clips, empty and error states. Fix and look again.

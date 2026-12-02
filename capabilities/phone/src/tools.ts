@@ -27,7 +27,9 @@ export function phoneTools(svc: CallService): ToolDef[] {
       "availability, prices or opening hours. The user sees the brief and approves the call first; nothing dials until they do. " +
       "Waits for the call to end and returns what happened as data.",
     input: BriefInput,
-    risk: "ask",
+    // place_call asks through its own phone.call card in run(), every time, before anything
+    // dials; a gate-level "ask" here would show a second, plainer card first. Like app_run.
+    risk: "read",
     async run(input, ctx) {
       const setup = await svc.phone.setup();
       if (!setup.ready) return { text: `Calling is not set up: ${setup.problem} Tell the user; do not retry until they say it is set up.` };

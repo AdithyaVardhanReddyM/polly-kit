@@ -3,7 +3,7 @@
   "hooks": [
     {
       "name": "Check: related tests",
-      "description": "On a saved .ts/.tsx file in a workspace package: vitest related --run for that file.",
+      "description": "Off by default (the spec-task check below covers it): on a saved .ts/.tsx file in a workspace package, vitest related --run for that file.",
       "trigger": "PostFileSave",
       "matcher": "\\.(ts|tsx)$",
       "action": {
@@ -34,19 +34,41 @@
         "type": "command",
         "command": "node .kiro/hooks/scripts/app-hooks.mjs after-shell"
       },
-      "timeout": 5,
-      "enabled": false
+      "timeout": 10,
+      "enabled": true
     },
     {
       "name": "Finish check",
-      "description": "When the agent stops: typechecks the packages changed this session (once per new change set) and lists changed packages with no test run since their last change.",
+      "description": "When the agent finishes a turn: typechecks the packages changed this session (once per new change set, within a 240 s budget) and checks that each changed package, and any changed hook script, had a test run after its last change. When something is wrong it sends the agent back with the reason (decision block); at most 3 times in a row.",
       "trigger": "Stop",
       "action": {
         "type": "command",
         "command": "node .kiro/hooks/scripts/app-hooks.mjs finish-check"
       },
-      "timeout": 120,
-      "enabled": false
+      "timeout": 300,
+      "enabled": true
+    },
+    {
+      "name": "Spec task: note the start",
+      "description": "Before a spec task runs: records when it started, so the task check knows which files the task changed. Never blocks the task.",
+      "trigger": "PreTaskExec",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs task-start"
+      },
+      "timeout": 10,
+      "enabled": true
+    },
+    {
+      "name": "Spec task: related tests",
+      "description": "After a spec task: vitest related --run for the TypeScript files in workspace packages that changed since the task started; a failure goes back to the agent with the last lines of output.",
+      "trigger": "PostTaskExec",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/app-hooks.mjs task-tests"
+      },
+      "timeout": 300,
+      "enabled": true
     }
   ]
 }

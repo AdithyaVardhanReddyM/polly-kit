@@ -79,6 +79,22 @@ describe("Gate", () => {
     const approve = vi.fn(async () => false);
     expect((await new Gate(new ToolRegistry([tool])).run("w", {}, { conversationId: "c", approve })).text).toBe("ok");
     expect((await new Gate(new ToolRegistry([tool]), { askWrites: true }).run("w", {}, { conversationId: "c", approve })).isError).toBe(true);
+    // Read on every call: flipping the setting applies to the next call.
+    let on = false;
+    const gate = new Gate(new ToolRegistry([tool]), { askWrites: () => on });
+    expect((await gate.run("w", {}, { conversationId: "c2", approve })).text).toBe("ok");
+    on = true;
+    expect((await gate.run("w", {}, { conversationId: "c3", approve })).isError).toBe(true);
+  });
+
+  it("fails closed: a risk that is not exactly read or write asks", async () => {
+    for (const risk of ["Read", "", "delete", undefined, null] as unknown[]) {
+      const tool = defineTool({ name: "odd", description: "", input: z.object({}), risk: (() => risk) as () => "read", run: async () => ({ text: "ran" }) });
+      const approve = vi.fn(async () => false);
+      const r = await new Gate(new ToolRegistry([tool])).run("odd", {}, { conversationId: `c-${String(risk)}`, approve });
+      expect(approve).toHaveBeenCalledOnce();
+      expect(r).toMatchObject({ isError: true, text: "The user said no to odd." });
+    }
   });
 
   it("clips results and wraps external output as data; errors are plain sentences", async () => {

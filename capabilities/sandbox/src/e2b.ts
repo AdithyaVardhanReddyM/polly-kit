@@ -1,5 +1,7 @@
 // E2B provider. `e2b` 2.67.1. Every timeout is in milliseconds (the Python SDK uses seconds).
-// The sandbox is killed when its timeout runs out; each use pushes the timeout out again.
+// The sandbox pauses when its timeout runs out (`lifecycle.onTimeout: "pause"`), so its files
+// stay until the conversation is deleted; each use pushes the timeout out again, and the next
+// use after a pause resumes it (`Sandbox.connect`). Listing files for the panel does not.
 // Docs: https://docs.e2b.dev/sandbox , https://docs.e2b.dev/docs/commands (checked 2026-12-02).
 
 import { CommandExitError, Sandbox, SandboxNotFoundError } from "e2b";
@@ -40,7 +42,8 @@ export function createE2b(cfg: ProviderConfig): SandboxAdapter {
     },
     async create(labels) {
       // No envs: the sandbox never sees an app key.
-      const s = await Sandbox.create({ apiKey, metadata: labels, timeoutMs: IDLE_MS, lifecycle: { onTimeout: "kill" } });
+      // Pause, not kill, on timeout; resume only through connect (no wake-up by traffic).
+      const s = await Sandbox.create({ apiKey, metadata: labels, timeoutMs: IDLE_MS, lifecycle: { onTimeout: "pause", autoResume: false } });
       return { id: s.sandboxId, s };
     },
     idOf: (h) => h.id,
@@ -57,10 +60,14 @@ export function createE2b(cfg: ProviderConfig): SandboxAdapter {
       }
     },
     async readFile(h, path) {
-      return (await live(h)).files.read(path);
+      const s = await live(h);
+      await s.setTimeout(IDLE_MS);
+      return s.files.read(path);
     },
     async writeFile(h, path, content) {
-      await (await live(h)).files.write(path, content);
+      const s = await live(h);
+      await s.setTimeout(IDLE_MS);
+      await s.files.write(path, content);
     },
     async listFiles(h, path) {
       return (await (await live(h)).files.list(path)).map((f) => ({ name: f.name, dir: f.type === "dir", size: f.size }));

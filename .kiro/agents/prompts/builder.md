@@ -14,7 +14,7 @@ If `.kiro/steering/product.md` contains `<!-- onboarding: fill me -->`, or the u
 
 ## The loop
 
-1. Read the spec task (or the ask) and the steering docs for the area: #harnesses, #app-tools, #server, #web-ui, #testing.
+1. Read the spec task (or the ask) and the steering docs for the area: #harnesses, #app-tools, #server, #web-ui, #testing (`.kiro/steering/<name>.md`; they load on their own when you open the area's files).
 2. Change the smallest set of files that does it. Reuse what the packages already export (`docs/contracts.md`).
 3. Test: `pnpm vitest --run <folder>` and `pnpm --filter <pkg> typecheck`; the whole repo with `pnpm test` before you finish.
 4. Look: for UI or agent behaviour, `stack_up` on stand-ins through app-dev, `page_open`, `screenshot`, `agent_send` on the `fake` harness (#dev-mcp). Read the screenshot.

@@ -1,16 +1,18 @@
 // Everything the server runs, wired together: the hub, the ACP source, the app tools and their
-// gate, the capabilities from app.config.ts and the settings store. main.ts listens; tests call
+// gate, the capabilities from app.config.ts, the settings store and the saved conversations. main.ts listens; tests call
 // this directly.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { defaultHarness, detectHarnesses, findHarness, harnessEnv, sessionStamp, type HarnessStatus, type TurnSetup } from "@polly-kit/acp";
 import type { ConfigOption } from "@polly-kit/agui";
 import { appMcpServerEntry, createSampleTools, createToolRoutes, Gate, ToolRegistry, type ToolRoutes } from "@polly-kit/app-tools";
 import type { AppConfig } from "@polly-kit/capability-kit";
 import { AcpSource, type AcpSourceOptions } from "./acp-source.ts";
 import { CAPABILITIES_DIR, CapabilityHost } from "./capabilities.ts";
+import { ConversationStore } from "./conversations.ts";
+import { parseRelayPath, relay } from "./mcp-relay.ts";
 import { Hub } from "./hub.ts";
 import { createServices } from "./services.ts";
 import { dataDir as defaultDataDir, SettingsStore, type KeySource } from "./settings.ts";
@@ -34,6 +36,8 @@ export interface SettingsView {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** Ask before app tools that write, not only before risky ones. */
+  askWrites: boolean;
   capabilities: CapabilitySettings[];
 }
 
@@ -41,6 +45,7 @@ export interface SettingsPatch {
   harness?: string | null;
   model?: string | null;
   effort?: string | null;
+  askWrites?: boolean | null;
   keys?: Record<string, string | null>;
   providers?: Record<string, string | null>;
 }
@@ -49,7 +54,7 @@ export interface RuntimeOptions {
   token: string;
   config?: AppConfig;
   dataDir?: string;
-  /** The agent's working folder; default APP_WORKDIR, else `<data>/workspace`. */
+  /** The agent's working folder; default APP_WORKDIR, else `<data>-workspace` (never inside data). */
   workdir?: string;
   env?: NodeJS.ProcessEnv;
   session?: AcpSourceOptions["session"];
@@ -65,15 +70,16 @@ export async function createRuntime(opts: RuntimeOptions) {
   const env = opts.env ?? process.env;
   const config = opts.config ?? (await loadAppConfig());
   const data = opts.dataDir ?? defaultDataDir(config.name, env);
-  mkdirSync(data, { recursive: true });
-  const workdir = opts.workdir ?? env.APP_WORKDIR ?? join(data, "workspace");
+  // User-only: it holds settings.json with saved keys.
+  mkdirSync(data, { recursive: true, mode: 0o700 });
+  const workdir = opts.workdir ?? (env.APP_WORKDIR || defaultWorkdir(data));
   mkdirSync(workdir, { recursive: true });
   const settings = new SettingsStore(data, env);
   const installId = readInstallId(data);
 
   let baseUrl = "";
   const harnessId = () => {
-    const wanted = settings.harness ?? env.APP_DEFAULT_HARNESS ?? config.defaultHarness;
+    const wanted = settings.harness || env.APP_DEFAULT_HARNESS || config.defaultHarness;
     return wanted && findHarness(wanted) && (wanted === "fake" || detectHarnesses(env).find((h) => h.id === wanted)?.installed) ? wanted : defaultHarness(env);
   };
 
@@ -82,7 +88,7 @@ export async function createRuntime(opts: RuntimeOptions) {
 
   // App tools: the samples, then each capability's (added by the host as it loads).
   const registry = new ToolRegistry(createSampleTools().tools);
-  const gate = new Gate(registry);
+  const gate = new Gate(registry, { askWrites: () => settings.askWrites });
   const toolTokens = new Map<string, string>(); // token -> conversationId
   const tokenFor = (conversationId: string) => {
     for (const [t, c] of toolTokens) if (c === conversationId) return t;
@@ -90,17 +96,21 @@ export async function createRuntime(opts: RuntimeOptions) {
     toolTokens.set(t, conversationId);
     return t;
   };
+  /** The conversation a request's tool token belongs to (app tools and the MCP relay), or null. */
+  const toolCaller = (req: Request): string | null => {
+    const header = req.headers.get("authorization") ?? "";
+    const given = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!given) return null;
+    for (const [t, conversationId] of toolTokens) if (same(given, t) && hub.has(conversationId)) return conversationId;
+    return null;
+  };
   let source: AcpSource;
   const tools: ToolRoutes = createToolRoutes(
     registry,
     gate,
     (req) => {
-      const header = req.headers.get("authorization") ?? "";
-      const given = header.startsWith("Bearer ") ? header.slice(7) : "";
-      for (const [t, conversationId] of toolTokens) {
-        if (given && same(given, t) && hub.has(conversationId)) return { conversationId, approve: (card, signal) => source.askApp(conversationId, card, signal) };
-      }
-      return null;
+      const conversationId = toolCaller(req);
+      return conversationId ? { conversationId, approve: (card, signal) => source.askApp(conversationId, card, signal) } : null;
     },
     opts.toolPendingMs ? { pendingAfterMs: opts.toolPendingMs } : {},
   );
@@ -126,7 +136,8 @@ export async function createRuntime(opts: RuntimeOptions) {
       ...(harness.model.via === "acp" && settings.model ? { model: settings.model } : {}),
       ...(harness.effort.via === "acp" && settings.effort ? { thought_level: settings.effort } : {}),
     };
-    const mcpServers = [appMcpServerEntry({ url: baseUrl, token: tokenFor(conversationId), conversationId }), ...host.harnessMcp()];
+    const token = tokenFor(conversationId);
+    const mcpServers = [appMcpServerEntry({ url: baseUrl, token, conversationId }), ...host.harnessMcp({ baseUrl, token })];
     const preamble = host.preamble();
     return {
       harness,
@@ -147,7 +158,22 @@ export async function createRuntime(opts: RuntimeOptions) {
     ...(opts.session ? { session: opts.session } : {}),
   });
   hub.setSource(source);
+
+  // Conversations survive a restart: saved on every change, restored idle on boot.
+  const store = new ConversationStore(data, (id) => {
+    const found = hub.get(id);
+    if (!found) return null;
+    const session = source.sessionOf(id);
+    return { conversation: found.conversation, items: found.items, ...(session ? { session } : {}) };
+  });
+  for (const saved of store.load()) {
+    hub.restore(saved.conversation, saved.items);
+    if (saved.items.length) source.restore(saved.conversation.id, saved.session);
+  }
+  hub.onChanged((id) => store.schedule(id));
+
   hub.onRemoved((id) => {
+    store.remove(id);
     choices.delete(id);
     gate.clearQuiet(id);
     for (const [t, c] of toolTokens) if (c === id) toolTokens.delete(t);
@@ -165,6 +191,7 @@ export async function createRuntime(opts: RuntimeOptions) {
       harness: harnessId(),
       model: settings.model ?? null,
       effort: settings.effort ?? null,
+      askWrites: settings.askWrites,
       capabilities: ids.map((id) => {
         const m = host.manifests.get(id);
         const loaded = host.loaded.get(id);
@@ -216,6 +243,17 @@ export async function createRuntime(opts: RuntimeOptions) {
     return options;
   };
 
+  /** `/api/mcp-relay/<capability>/<name>`: a harness's call to a remote MCP server whose key the
+   * server holds (mcp-relay.ts). Needs the conversation's tool token, never APP_TOKEN. */
+  const relayRequest = async (req: Request, fetchImpl?: typeof fetch): Promise<Response> => {
+    const at = parseRelayPath(new URL(req.url).pathname);
+    if (!at) return Response.json({ error: "Not found." }, { status: 404 });
+    if (!toolCaller(req)) return Response.json({ error: "Missing or wrong tool token." }, { status: 401 });
+    const target = host.relayTarget(at.capability, at.name);
+    if (!target) return Response.json({ error: "There is no such relayed server." }, { status: 404 });
+    return relay(req, target, fetchImpl);
+  };
+
   return {
     config,
     hub,
@@ -224,6 +262,8 @@ export async function createRuntime(opts: RuntimeOptions) {
     settings,
     registry,
     tools,
+    relayRequest,
+    store,
     dataDir: data,
     workdir,
     harnesses,
@@ -237,12 +277,19 @@ export async function createRuntime(opts: RuntimeOptions) {
     },
     async close() {
       await source.dispose();
+      store.flush();
       await host.close();
     },
   };
 }
 
 export type Runtime = Awaited<ReturnType<typeof createRuntime>>;
+
+/** The agent's default working folder: next to the data folder, never inside it, so the agent
+ * is not pointed at settings.json and its saved keys. */
+export function defaultWorkdir(data: string): string {
+  return `${resolve(data)}-workspace`;
+}
 
 /** A random id for this install, kept in the data folder (labels sandboxes and the like). */
 function readInstallId(dir: string): string {

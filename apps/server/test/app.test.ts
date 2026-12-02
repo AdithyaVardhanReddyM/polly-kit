@@ -65,6 +65,20 @@ describe("server", () => {
     expect(items.filter((i) => i.type === "step" && i.kind === "tool" && (i.status === "running" || i.status === "pending"))).toEqual([]);
   });
 
+  it("deleting a running conversation ends its run as cancelled for its subscribers", async () => {
+    const { hub } = setup();
+    const c = hub.create();
+    const seen: { type: string; stopReason?: string }[] = [];
+    hub.subscribe(c.id, (e) => seen.push(e));
+    const turn = hub.send(c.id, "ask first");
+    await until(() => hub.approvals().length === 1);
+    expect(hub.delete(c.id)).toBe(true);
+    expect(seen.filter((e) => e.type === "turn.end")).toEqual([{ type: "turn.end", stopReason: "cancelled" }]);
+    await turn;
+    expect(seen.filter((e) => e.type === "turn.end")).toHaveLength(1);
+    expect(hub.has(c.id)).toBe(false);
+  });
+
   it("streams a turn as AG-UI events through the self-hosted CopilotKit runtime", async () => {
     const { app } = setup();
     const res = await app.request("/api/copilotkit/agent/acp/run", {

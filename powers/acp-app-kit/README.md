@@ -9,7 +9,7 @@ office of agents this way.
 
 Kiro: **Powers** panel, **Add Custom Power**, then:
 
-- **Import power from GitHub**: `https://github.com/polly-app/Polly/tree/main/powers/acp-app-kit`, or
+- **Import power from GitHub**: `https://github.com/AdithyaVardhanReddyM/polly-kit/tree/main/powers/acp-app-kit`, or
 - **Import power from a folder**: a local clone's `powers/acp-app-kit`.
 
 The MCP server needs [uv](https://docs.astral.sh/uv/). On first start uv fetches its two

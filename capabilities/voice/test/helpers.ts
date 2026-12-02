@@ -56,6 +56,10 @@ export function fakeBridge() {
       calls.push({ fn: "status", args });
       return "working";
     },
+    async waiting(...args) {
+      calls.push({ fn: "waiting", args });
+      return [];
+    },
     async answer(...args) {
       calls.push({ fn: "answer", args });
     },

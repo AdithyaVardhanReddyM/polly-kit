@@ -4,6 +4,11 @@
 // Each provider writes a small `Driver`; `makeAdapter` adds what every provider
 // needs the same way: the per-conversation lock, find-before-create, a sweep
 // after a failed create, plain-sentence errors and the last command output.
+//
+// A provider may stop a sandbox behind the adapter's back (its own idle stop). So a held
+// handle is trusted only within the idle window after its last use, and an action that
+// fails on a held handle drops it, finds or creates the sandbox again and retries once.
+// Listing files for the panel is not a use: it never starts a sandbox or keeps one awake.
 
 import { createHash } from "node:crypto";
 
@@ -38,6 +43,7 @@ export interface SandboxAdapter {
   run(conversationId: string, command: string, opts?: RunOptions): Promise<RunResult>;
   readFile(conversationId: string, path: string): Promise<string>;
   writeFile(conversationId: string, path: string, content: string): Promise<void>;
+  /** For the panel: lists only while the sandbox is active, and does not count as use. */
   listFiles(conversationId: string, path?: string): Promise<FileEntry[]>;
   /** Stops the sandbox but keeps its files. */
   stop(conversationId: string): Promise<void>;
@@ -47,7 +53,7 @@ export interface SandboxAdapter {
   cleanup(installId?: string): Promise<number>;
   /** The last command run in this conversation's sandbox (for the panel). */
   lastRun(conversationId: string): RunResult | undefined;
-  /** True while this conversation's sandbox is started and held by the adapter. */
+  /** True while this conversation's sandbox is held by the adapter and used within the idle window. */
   active(conversationId: string): boolean;
   dispose(): Promise<void>;
 }
@@ -114,7 +120,10 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
   const locks = new Map<string, Promise<unknown>>();
   const last = new Map<string, RunResult>();
   const idle = new Map<string, NodeJS.Timeout>();
+  const lastUse = new Map<string, number>();
   const idleMs = o.idleStopMs ?? AUTO_STOP_MINUTES * 60_000;
+  // A provider's idle clock may start a little before ours: stop trusting a handle a bit early.
+  const trustMs = d.nativeAutoStop ? idleMs - Math.min(60_000, idleMs / 10) : idleMs;
 
   function locked<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
     const prev = locks.get(conversationId) ?? Promise.resolve();
@@ -132,6 +141,21 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
     }
   }
 
+  /** A held handle the provider has not idle-stopped yet, as far as the adapter can tell. */
+  function held(conversationId: string): H | undefined {
+    const h = handles.get(conversationId);
+    if (h === undefined) return undefined;
+    if (Date.now() - (lastUse.get(conversationId) ?? 0) < trustMs) return h;
+    handles.delete(conversationId);
+    return undefined;
+  }
+
+  /** A real use: resets the idle clock (the panel listing files is not one). */
+  function used(conversationId: string) {
+    lastUse.set(conversationId, Date.now());
+    touch(conversationId);
+  }
+
   function touch(conversationId: string) {
     if (d.nativeAutoStop) return;
     clearTimeout(idle.get(conversationId));
@@ -147,9 +171,9 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
   }
 
   async function handle(conversationId: string): Promise<H> {
-    const cached = handles.get(conversationId);
+    const cached = held(conversationId);
     if (cached !== undefined) {
-      touch(conversationId);
+      used(conversationId);
       return cached;
     }
     const labels = labelsFor(o.installId, conversationId);
@@ -164,8 +188,35 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
       }
     }
     handles.set(conversationId, h);
-    touch(conversationId);
+    used(conversationId);
     return h;
+  }
+
+  /**
+   * Runs `fn` on the conversation's sandbox. When it fails on a handle held from before, the
+   * sandbox may have been stopped or removed by the provider: drop the handle, find or create
+   * the sandbox again, and retry once. Timeouts, refused keys and missing files are answers,
+   * not a stale handle, so they are not retried.
+   */
+  async function withSandbox<T>(conversationId: string, action: string, fn: (h: H) => Promise<T>): Promise<T> {
+    const wasHeld = held(conversationId) !== undefined;
+    const h = await handle(conversationId);
+    try {
+      return await fn(h);
+    } catch (e) {
+      if (!wasHeld || !retryable(e)) throw plain(d.name, action, e);
+      if (handles.get(conversationId) === h) handles.delete(conversationId);
+    } finally {
+      used(conversationId);
+    }
+    const again = await handle(conversationId);
+    try {
+      return await fn(again);
+    } catch (e) {
+      throw plain(d.name, action, e);
+    } finally {
+      used(conversationId);
+    }
   }
 
   async function sweep(labels: Record<string, string>): Promise<number> {
@@ -186,27 +237,36 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
     ensure: (c) => locked(c, async () => ({ id: d.idOf(await handle(c)), conversationId: c, provider: d.id })),
     run: (c, command, opts = {}) =>
       locked(c, async () => {
-        const h = await handle(c);
-        const r = await guard("run the command", () => d.run(h, command, { ...opts, timeoutMs: clampTimeout(opts.timeoutMs) }));
+        const r = await withSandbox(c, "run the command", (h) => d.run(h, command, { ...opts, timeoutMs: clampTimeout(opts.timeoutMs) }));
         const result: RunResult = { command, ...r, at: Date.now() };
         last.set(c, result);
         return result;
       }),
-    readFile: (c, path) => locked(c, async () => { const h = await handle(c); return guard(`read ${path}`, () => d.readFile(h, path)); }),
-    writeFile: (c, path, content) => locked(c, async () => { const h = await handle(c); await guard(`write ${path}`, () => d.writeFile(h, path, content)); }),
-    listFiles: (c, path = ".") => locked(c, async () => { const h = await handle(c); return guard(`list ${path}`, () => d.listFiles(h, path)); }),
+    readFile: (c, path) => locked(c, () => withSandbox(c, `read ${path}`, (h) => d.readFile(h, path))),
+    writeFile: (c, path, content) => locked(c, () => withSandbox(c, `write ${path}`, (h) => d.writeFile(h, path, content))),
+    // No lock: a listing must not wait behind a long command, and it only reads a held handle.
+    listFiles: async (c, path = ".") => {
+      const h = held(c);
+      if (h === undefined) throw new SandboxError("The sandbox is not running. It starts again when the agent uses it.");
+      return guard(`list ${path}`, () => d.listFiles(h, path));
+    },
     stop: (c) =>
       locked(c, async () => {
         clearTimeout(idle.get(c));
-        const h = handles.get(c) ?? (await guard("find the sandbox", () => d.find(labelsFor(o.installId, c))));
+        const cached = handles.get(c);
+        const h = held(c);
         handles.delete(c);
-        if (h !== undefined) await guard("stop the sandbox", () => d.stop(h));
+        // Held past the idle window: the provider has stopped it already.
+        if (cached !== undefined && h === undefined) return;
+        const target = h ?? (await guard("find the sandbox", () => d.find(labelsFor(o.installId, c))));
+        if (target !== undefined) await guard("stop the sandbox", () => d.stop(target));
       }),
     remove: (c) =>
       locked(c, async () => {
         clearTimeout(idle.get(c));
         handles.delete(c);
         last.delete(c);
+        lastUse.delete(c);
         const all = await guard("find the sandbox", () => d.listAll(labelsFor(o.installId, c)));
         for (const h of all) await guard("delete the sandbox", () => d.remove(h));
       }),
@@ -214,16 +274,26 @@ export function makeAdapter<H>(d: Driver<H>, o: AdapterOptions): SandboxAdapter 
       for (const t of idle.values()) clearTimeout(t);
       idle.clear();
       handles.clear();
+      lastUse.clear();
       return sweep(labelsFor(installId));
     },
     lastRun: (c) => last.get(c),
-    active: (c) => handles.has(c),
+    active: (c) => handles.has(c) && Date.now() - (lastUse.get(c) ?? 0) < trustMs,
     dispose: async () => {
       for (const t of idle.values()) clearTimeout(t);
       idle.clear();
       await d.dispose?.();
     },
   };
+}
+
+/** Whether an error on a held handle may mean the sandbox was stopped or removed meanwhile. */
+export function retryable(e: unknown): boolean {
+  if (e instanceof SandboxError) return false;
+  const name = e instanceof Error ? e.name : "";
+  const status = typeof e === "object" && e && "status" in e ? Number((e as { status: unknown }).status) : undefined;
+  if (/Timeout|Abort|FileNotFound|VMFileError|Authentication|Unauthori[sz]ed|Forbidden|RateLimit/i.test(name)) return false;
+  return status !== 401 && status !== 403 && status !== 429;
 }
 
 /** Turns a provider error into a sentence. The SDK's own text is never passed on: it can carry ids, URLs or keys. */
