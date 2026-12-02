@@ -7,5 +7,17 @@ minimumReleaseAgeExclude:
   - '@daytona/sdk@2.5.0'
   - '@browserbasehq/sdk@2.30.0'
   - playwright-core@1.65.2
+  - '@copilotkit/runtime@1.91.0'
+  - '@copilotkit/shared@1.91.0'
+  - '@copilotkit/a2ui-renderer@1.91.0'
+  - '@copilotkit/core@1.91.0'
+  - '@copilotkit/learning@1.91.0'
+  - '@copilotkit/mcp-apps-renderer@1.91.0'
+  - '@copilotkit/react-core@1.91.0'
+  - '@copilotkit/runtime-client-gql@1.91.0'
+  - '@copilotkit/web-components@1.91.0'
+  - '@copilotkit/web-inspector@1.91.0'
+  - '@vitejs/plugin-react@6.3.1'
+  - vite@8.4.1
 onlyBuiltDependencies:
   - esbuild
