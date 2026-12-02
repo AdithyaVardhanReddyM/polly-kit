@@ -1,4 +1,4 @@
-import type { StepView } from "./types.ts";
+import type { Step } from "@polly-kit/acp/items";
 
 /** Drops the data wrapper lines the tools add, so the step shows only the page text. */
 export function unwrapData(text: string): string {
@@ -25,7 +25,7 @@ export function stepLine(tool: string | undefined, input: unknown): string {
   }
 }
 
-export function BrowserStep({ step }: { step: StepView }) {
+export function BrowserStep({ step }: { step: Step }) {
   const out = step.output ? unwrapData(step.output) : "";
   return (
     <div style={{ fontFamily: "var(--pk-font)", fontSize: 13, color: "var(--pk-text)" }}>

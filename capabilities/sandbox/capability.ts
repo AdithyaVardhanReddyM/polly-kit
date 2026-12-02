@@ -76,7 +76,9 @@ export default defineCapability<SandboxAdapter>({
   standin: (cfg) => createStandin(cfg.installId),
   tools: sandboxTools,
   preamble: PREAMBLE,
-  routes(router, a) {
+  routes(router, a, services) {
+    // A deleted conversation takes its sandbox with it.
+    services.onConversationRemoved((id) => void a.remove(id).catch(() => {}));
     const conv = (req: Request) => new URL(req.url).searchParams.get("conversationId") ?? "";
     const json = (v: unknown, status = 200) => Response.json(v, { status });
     const fail = (e: unknown) => json({ error: e instanceof SandboxError ? e.message : "The sandbox could not do that." }, 502);

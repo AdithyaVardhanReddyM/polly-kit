@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CapApi } from "./types.ts";
+import type { CapApi } from "@polly-kit/capability-kit";
 
 const NAMES: Record<string, string> = { standin: "built-in pages (stand-in)", browserbase: "Browserbase", local: "Chrome on this computer" };
 

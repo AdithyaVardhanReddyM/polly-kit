@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { SPACE_KEY, spaceToTalk, type CapApi } from "./panel.tsx";
+import type { CapApi } from "@polly-kit/capability-kit";
+import { SPACE_KEY, spaceToTalk } from "./panel.tsx";
 
 const NAMES: Record<string, string> = { gemini: "Gemini Live", openai: "OpenAI Realtime" };
 

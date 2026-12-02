@@ -2,12 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import type { ServerFrame, VoiceState } from "../src/session.ts";
 import { startAudio, type VoiceAudio } from "./audio.ts";
 
-/** The page's handle on this capability's routes (docs/contracts.md, "Capability UI export"). */
-export interface CapApi {
-  base: string;
-  fetch(path: string, init?: RequestInit): Promise<Response>;
-  ws(path: string): WebSocket;
-}
+import type { CapApi } from "@polly-kit/capability-kit";
 
 export const SPACE_KEY = "pk.voice.space";
 export const spaceToTalk = () => localStorage.getItem(SPACE_KEY) !== "off";

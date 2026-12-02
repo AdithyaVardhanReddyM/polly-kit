@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import type { CapApi } from "./types.ts";
+import type { CapApi } from "@polly-kit/capability-kit";
 
 interface View {
   provider: string;

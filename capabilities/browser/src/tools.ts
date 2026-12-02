@@ -5,9 +5,9 @@ import { classify, dangerWord, isEnter } from "./risk.ts";
 
 const ref = z.string().regex(/^e\d+$/, "a ref like e12 from browser_snapshot");
 
-// The gate's per-call risk function only sees the tool input, not the conversation, so it cannot
-// look up what a ref points at. Click, type and press are declared "write" and ask the user
-// themselves (ctx.ask) when the element turns out to be risky.
+// Click, type and press are declared "write" and ask the user themselves (ctx.ask) when the
+// element a ref points at turns out to be risky: that card names the element, which the gate's
+// plain "Allow <tool>?" card could not.
 function def<I extends z.ZodType>(t: ToolDef<I>): ToolDef {
   return t as unknown as ToolDef;
 }

@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { pickProvider } from "@polly-kit/capability-kit";
-import manifest, { setVoiceBridge } from "../capability.ts";
+import manifest from "../capability.ts";
 import { INPUT_RATE, OUTPUT_RATE, pcmBytes } from "../src/pcm.ts";
 import { FakeSocket, HOST, fakeBridge, fakeRouter, until } from "./helpers.ts";
 
 const BASE = { dataDir: "/tmp/none", installId: "test" };
 
-async function open(conversationId = "c1") {
+async function open(conversationId = "c1", bridge = fakeBridge().bridge) {
   const { adapter, provider } = await pickProvider(manifest, BASE, () => undefined);
   const { router, sockets } = fakeRouter();
-  manifest.routes!(router, adapter);
+  manifest.routes!(router, adapter, { ...bridge, onConversationRemoved: () => () => {} });
   const sock = new FakeSocket();
   sockets.get("/live")!(sock, new Request(`${HOST}/cap/voice/live?conversationId=${conversationId}`));
   return { sock, provider };
@@ -23,13 +23,10 @@ export function talk(sock: FakeSocket, seconds: number) {
   sock.put({ type: "ptt.up" });
 }
 
-afterEach(() => setVoiceBridge(null));
-
 describe("stand-in voice session, end to end in process", () => {
   it("runs a full push-to-talk call through the route", async () => {
     const { bridge, calls } = fakeBridge();
-    setVoiceBridge(bridge);
-    const { sock, provider } = await open();
+    const { sock, provider } = await open("c1", bridge);
     expect(provider).toBe("standin");
 
     sock.put({ type: "start" });

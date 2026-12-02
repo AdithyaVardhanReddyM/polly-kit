@@ -3,12 +3,7 @@
 
 import { createElement as h, useCallback, useEffect, useState, type CSSProperties } from "react";
 
-/** The capability API the shell hands to capability UI (docs/contracts.md). */
-export interface CapApi {
-  base: string;
-  fetch(path: string, init?: RequestInit): Promise<Response>;
-  ws(path: string): WebSocket;
-}
+import type { CapApi } from "@polly-kit/capability-kit";
 
 interface FileEntry { name: string; dir: boolean; size?: number }
 interface RunResult { command: string; exitCode: number; stdout: string; stderr: string; at: number }
