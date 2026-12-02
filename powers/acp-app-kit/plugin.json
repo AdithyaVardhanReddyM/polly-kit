@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "acp-app-kit",
+  "version": "1.0.0",
+  "description": "Build apps on top of the coding-agent CLIs people already have (Kiro CLI, Claude Code, Codex, Gemini CLI, OpenCode and more) over the Agent Client Protocol (ACP), with AG-UI for the interface. Lessons, do and don't lists, tested scripts, and optional guides for CopilotKit, Composio, Daytona and file-based memory.",
+  "author": {
+    "name": "AdithyaVardhanReddyM",
+    "url": "https://github.com/AdithyaVardhanReddyM"
+  },
+  "homepage": "https://github.com/polly-app/Polly/tree/main/powers/acp-app-kit",
+  "repository": "https://github.com/polly-app/Polly",
+  "license": "MIT",
+  "keywords": [
+    "acp",
+    "agent client protocol",
+    "ag-ui",
+    "harness",
+    "coding agent cli",
+    "kiro-cli acp",
+    "claude-agent-acp",
+    "codex-acp",
+    "copilotkit",
+    "composio",
+    "daytona",
+    "agent memory",
+    "multi-agent",
+    "agent app",
+    "kiro-cli",
+    "mcp server",
+    "acp client"
+  ]
+}
