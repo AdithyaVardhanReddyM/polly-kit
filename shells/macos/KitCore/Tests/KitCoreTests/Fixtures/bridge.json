@@ -1,0 +1,25 @@
+{
+ "note": "Page-to-shell messages (docs/bridge.md). type is the decoded case, or null when the shell must drop the message.",
+ "cases": [
+  { "name": "hello", "message": { "type": "shell.hello" }, "type": "hello" },
+  { "name": "open the panel", "message": { "type": "panel.open", "open": true }, "type": "panelOpen" },
+  { "name": "open needs a flag", "message": { "type": "panel.open" }, "type": null },
+  { "name": "hit rects", "message": { "type": "panel.hitRects", "rects": [[10, 0, 200, 40], [0, 0, 0, 0]] }, "type": "panelHitRects" },
+  { "name": "no hit rects passes every click", "message": { "type": "panel.hitRects", "rects": [] }, "type": "panelHitRects" },
+  { "name": "a rect needs four numbers", "message": { "type": "panel.hitRects", "rects": [[1, 2, 3]] }, "type": null },
+  { "name": "a rect cannot be negative", "message": { "type": "panel.hitRects", "rects": [[0, 0, -4, 10]] }, "type": null },
+  { "name": "permissions", "message": { "type": "permissions.get" }, "type": "permissionsGet" },
+  { "name": "ask for the microphone", "message": { "type": "permissions.request", "kind": "microphone" }, "type": "permissionsRequest" },
+  { "name": "an unknown permission is dropped", "message": { "type": "permissions.request", "kind": "fullDiskAccess" }, "type": null },
+  { "name": "a window capture", "message": { "type": "capture.screen", "id": "c1", "scope": "window" }, "type": "captureScreen" },
+  { "name": "scope defaults to the window", "message": { "type": "capture.screen", "id": "c2" }, "type": "captureScreen" },
+  { "name": "a capture needs an id", "message": { "type": "capture.screen", "scope": "screen" }, "type": null },
+  { "name": "an unknown scope is dropped", "message": { "type": "capture.screen", "id": "c3", "scope": "everything" }, "type": null },
+  { "name": "an Accessibility read", "message": { "type": "ax.snapshot", "id": "a1" }, "type": "axSnapshot" },
+  { "name": "an https link", "message": { "type": "link.open", "url": "https://example.com/docs" }, "type": "openLink" },
+  { "name": "a file link is dropped", "message": { "type": "link.open", "url": "file:///etc/hosts" }, "type": null },
+  { "name": "a custom scheme is dropped", "message": { "type": "link.open", "url": "x-apple.systempreferences:com.apple.preference.security" }, "type": null },
+  { "name": "an action is not a message the shell takes", "message": { "type": "ax.click", "id": "a2" }, "type": null },
+  { "name": "no type", "message": { "open": true }, "type": null }
+ ]
+}

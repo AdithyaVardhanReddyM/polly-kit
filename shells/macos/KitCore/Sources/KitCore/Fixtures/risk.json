@@ -1,0 +1,763 @@
+{
+ "note": "The desktop action risk table: rules and the cases that pin them. RiskGuard.swift reads `rules` at run time and runs `cases` in its tests; a TypeScript gate can read the same file. First match wins: deny (deny-listed app, secure field), then ask (shell apps, System Settings, a click or select whose label has a danger word, a click with no label, text ending in a newline or Return in an app that sends on Return, Cmd+Return/Q/Delete, the first action in an app this session, an unknown op), else allow. Labels are matched as whole words on lowercased a-z0-9 runs. action: op, app, bundle, label, text, keys, secure, point. context: appAllowed, denyApps.",
+ "version": 1,
+ "rules": {
+  "ops": {
+   "snapshot": "allow",
+   "click": "ask",
+   "type": "ask",
+   "press": "ask",
+   "scroll": "ask",
+   "select": "ask",
+   "open_app": "ask"
+  },
+  "danger": [
+   "send",
+   "post",
+   "buy",
+   "purchase",
+   "pay",
+   "delete",
+   "remove",
+   "erase",
+   "trash",
+   "submit",
+   "publish",
+   "order",
+   "checkout",
+   "transfer",
+   "install",
+   "uninstall",
+   "overwrite",
+   "reset",
+   "format",
+   "sign in",
+   "sign up",
+   "sign out",
+   "log in",
+   "log out",
+   "login",
+   "logout",
+   "place order",
+   "empty trash",
+   "replace all"
+  ],
+  "shellApps": [
+   "com.apple.terminal",
+   "com.googlecode.iterm2",
+   "dev.warp.warp-stable",
+   "net.kovidgoyal.kitty",
+   "com.mitchellh.ghostty",
+   "org.alacritty",
+   "com.github.wez.wezterm"
+  ],
+  "shellNames": [
+   "terminal",
+   "iterm",
+   "iterm2",
+   "warp",
+   "kitty",
+   "ghostty",
+   "alacritty",
+   "wezterm"
+  ],
+  "sendsOnReturn": [
+   "com.apple.mail",
+   "com.apple.mobilesms",
+   "com.tinyspeck.slackmacgap",
+   "com.microsoft.teams2",
+   "com.microsoft.outlook",
+   "com.hnc.discord",
+   "ru.keepcoder.telegram",
+   "net.whatsapp.whatsapp",
+   "org.whispersystems.signal-desktop",
+   "com.apple.ichat",
+   "com.readdle.smartemail-mac",
+   "com.apple.safari",
+   "com.google.chrome",
+   "com.microsoft.edgemac",
+   "com.brave.browser",
+   "org.mozilla.firefox",
+   "company.thebrowser.browser"
+  ],
+  "settingsApps": [
+   "com.apple.systempreferences",
+   "com.apple.systemsettings"
+  ],
+  "keyAliases": {
+   "command": "cmd",
+   "meta": "cmd",
+   "super": "cmd",
+   "enter": "return",
+   "backspace": "delete",
+   "del": "delete",
+   "control": "ctrl",
+   "option": "alt",
+   "opt": "alt"
+  }
+ },
+ "cases": [
+  {
+   "name": "snapshot is always allowed",
+   "action": {
+    "app": "Notes",
+    "op": "snapshot"
+   },
+   "context": {},
+   "expect": "allow",
+   "why": "read"
+  },
+  {
+   "name": "a plain click in an allowed app",
+   "action": {
+    "label": "New Note",
+    "app": "Notes",
+    "op": "click",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "the first action in an app asks",
+   "action": {
+    "label": "New Note",
+    "app": "Notes",
+    "op": "click",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": false
+   },
+   "expect": "ask",
+   "why": "new-app"
+  },
+  {
+   "name": "typing in an allowed editor is allowed",
+   "action": {
+    "label": "Body",
+    "app": "Notes",
+    "op": "type",
+    "bundle": "com.apple.Notes",
+    "text": "hello"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "scroll in an allowed app",
+   "action": {
+    "label": "Page",
+    "app": "Safari",
+    "op": "scroll",
+    "bundle": "com.apple.Safari"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a click on Send asks",
+   "action": {
+    "label": "Send",
+    "app": "Mail",
+    "op": "click",
+    "bundle": "com.apple.mail"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Send is matched in a longer label",
+   "action": {
+    "label": "Send Now (Cmd-Shift-D)",
+    "app": "Mail",
+    "op": "click",
+    "bundle": "com.apple.mail"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Sender is not Send",
+   "action": {
+    "label": "Sender",
+    "app": "Mail",
+    "op": "click",
+    "bundle": "com.apple.mail"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "Post asks",
+   "action": {
+    "label": "Post",
+    "app": "Safari",
+    "op": "click",
+    "bundle": "com.apple.Safari"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Buy asks",
+   "action": {
+    "label": "Buy",
+    "app": "App Store",
+    "op": "click",
+    "bundle": "com.apple.AppStore"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Delete asks",
+   "action": {
+    "label": "Delete",
+    "app": "Finder",
+    "op": "click",
+    "bundle": "com.apple.finder"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Pay asks",
+   "action": {
+    "label": "Pay now",
+    "app": "Safari",
+    "op": "click",
+    "bundle": "com.apple.Safari"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Sign-in asks",
+   "action": {
+    "label": "Sign-in",
+    "app": "Safari",
+    "op": "click",
+    "bundle": "com.apple.Safari"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "Sign in with a space asks",
+   "action": {
+    "label": "Sign in",
+    "app": "Safari",
+    "op": "click",
+    "bundle": "com.apple.Safari"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "a choice named Remove asks",
+   "action": {
+    "label": "Remove from Dock",
+    "app": "Finder",
+    "op": "select",
+    "bundle": "com.apple.finder"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "consequence"
+  },
+  {
+   "name": "a point click with no label asks",
+   "action": {
+    "point": true,
+    "app": "Logic Pro",
+    "op": "click",
+    "bundle": "com.apple.logic10"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "unseen-target"
+  },
+  {
+   "name": "a point click with a label is judged by the label",
+   "action": {
+    "point": true,
+    "app": "Logic Pro",
+    "op": "click",
+    "bundle": "com.apple.logic10",
+    "label": "Mixer"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a line ending in newline in Mail asks",
+   "action": {
+    "label": "Body",
+    "app": "Mail",
+    "op": "type",
+    "bundle": "com.apple.mail",
+    "text": "Thanks\n"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "sends"
+  },
+  {
+   "name": "a line ending in newline in Slack asks",
+   "action": {
+    "label": "Message",
+    "app": "Slack",
+    "op": "type",
+    "bundle": "com.tinyspeck.slackmacgap",
+    "text": "hi\r"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "sends"
+  },
+  {
+   "name": "a line ending in newline in a browser asks",
+   "action": {
+    "label": "Chat",
+    "app": "Chrome",
+    "op": "type",
+    "bundle": "com.google.Chrome",
+    "text": "hi\n"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "sends"
+  },
+  {
+   "name": "a newline in the middle is not a send",
+   "action": {
+    "label": "Body",
+    "app": "Mail",
+    "op": "type",
+    "bundle": "com.apple.mail",
+    "text": "a\nb"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a trailing newline in Notes is allowed",
+   "action": {
+    "label": "Body",
+    "app": "Notes",
+    "op": "type",
+    "bundle": "com.apple.Notes",
+    "text": "a\n"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "Return in Messages asks",
+   "action": {
+    "keys": "Return",
+    "app": "Messages",
+    "op": "press",
+    "bundle": "com.apple.MobileSMS"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "sends"
+  },
+  {
+   "name": "Return in Notes is allowed",
+   "action": {
+    "keys": "enter",
+    "app": "Notes",
+    "op": "press",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "Cmd+Return asks anywhere",
+   "action": {
+    "keys": "Cmd+Return",
+    "app": "Notes",
+    "op": "press",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "key-consequence"
+  },
+  {
+   "name": "Command+Q asks",
+   "action": {
+    "keys": "command+q",
+    "app": "Notes",
+    "op": "press",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "key-consequence"
+  },
+  {
+   "name": "Cmd+Delete asks",
+   "action": {
+    "keys": "cmd+backspace",
+    "app": "Finder",
+    "op": "press",
+    "bundle": "com.apple.finder"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "key-consequence"
+  },
+  {
+   "name": "Cmd+C is allowed",
+   "action": {
+    "keys": "cmd+c",
+    "app": "Notes",
+    "op": "press",
+    "bundle": "com.apple.Notes"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "Terminal asks even when allowed",
+   "action": {
+    "label": "Shell",
+    "app": "Terminal",
+    "op": "type",
+    "bundle": "com.apple.Terminal",
+    "text": "ls"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "shell"
+  },
+  {
+   "name": "opening Terminal asks",
+   "action": {
+    "app": "Terminal",
+    "op": "open_app"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "shell"
+  },
+  {
+   "name": "iTerm asks",
+   "action": {
+    "label": "Tab",
+    "app": "iTerm2",
+    "op": "click",
+    "bundle": "com.googlecode.iterm2"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "shell"
+  },
+  {
+   "name": "System Settings asks",
+   "action": {
+    "label": "Wi-Fi",
+    "app": "System Settings",
+    "op": "click",
+    "bundle": "com.apple.systempreferences"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "settings"
+  },
+  {
+   "name": "opening Notes the first time asks",
+   "action": {
+    "app": "Notes",
+    "op": "open_app"
+   },
+   "context": {
+    "appAllowed": false
+   },
+   "expect": "ask",
+   "why": "new-app"
+  },
+  {
+   "name": "opening Notes when allowed is allowed",
+   "action": {
+    "app": "Notes",
+    "op": "open_app"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a secure field is denied",
+   "action": {
+    "op": "type",
+    "label": "Password",
+    "text": "x",
+    "bundle": "com.apple.Safari",
+    "app": "Safari",
+    "secure": true
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "deny",
+   "why": "secure-field"
+  },
+  {
+   "name": "clicking a secure field is denied",
+   "action": {
+    "label": "Password",
+    "app": "Safari",
+    "op": "click",
+    "bundle": "com.apple.Safari",
+    "secure": true
+   },
+   "context": {
+    "appAllowed": false
+   },
+   "expect": "deny",
+   "why": "secure-field"
+  },
+  {
+   "name": "a deny-listed app by bundle is denied",
+   "action": {
+    "label": "Copy",
+    "app": "1Password",
+    "op": "click",
+    "bundle": "com.1password.1password"
+   },
+   "context": {
+    "denyApps": [
+     "com.1password.1password"
+    ],
+    "appAllowed": true
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "a deny-listed app by name is denied, any case",
+   "action": {
+    "label": "Show",
+    "app": "Keychain Access",
+    "op": "click",
+    "bundle": ""
+   },
+   "context": {
+    "denyApps": [
+     "keychain ACCESS"
+    ],
+    "appAllowed": true
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "opening a deny-listed app is denied",
+   "action": {
+    "app": "Bitwarden",
+    "op": "open_app"
+   },
+   "context": {
+    "denyApps": [
+     "Bitwarden"
+    ],
+    "appAllowed": true
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "an op the table does not know asks",
+   "action": {
+    "app": "Finder",
+    "op": "format_disk"
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "unknown-op"
+  },
+  {
+   "name": "deny wins over a consequence word",
+   "action": {
+    "label": "Delete",
+    "app": "1Password",
+    "op": "click",
+    "bundle": "com.1password.1password"
+   },
+   "context": {
+    "denyApps": [
+     "com.1password.1password"
+    ]
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "opening 1Password by name is denied by the bundle list",
+   "action": {
+    "op": "open_app",
+    "app": "1Password"
+   },
+   "context": {
+    "appAllowed": true,
+    "denyApps": [
+     "com.1password.1password",
+     "com.apple.keychainaccess"
+    ]
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "opening Keychain Access by name is denied",
+   "action": {
+    "op": "open_app",
+    "app": "Keychain Access"
+   },
+   "context": {
+    "appAllowed": true,
+    "denyApps": [
+     "com.1password.1password",
+     "com.apple.keychainaccess"
+    ]
+   },
+   "expect": "deny",
+   "why": "deny-app"
+  },
+  {
+   "name": "a short name is not matched against the list",
+   "action": {
+    "op": "open_app",
+    "app": "Pas"
+   },
+   "context": {
+    "appAllowed": true,
+    "denyApps": [
+     "com.1password.1password",
+     "com.apple.keychainaccess"
+    ]
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a name with a known bundle is not matched loosely",
+   "action": {
+    "op": "click",
+    "app": "Notes",
+    "bundle": "com.apple.Notes",
+    "label": "New"
+   },
+   "context": {
+    "appAllowed": true,
+    "denyApps": [
+     "com.1password.1password",
+     "com.apple.keychainaccess"
+    ]
+   },
+   "expect": "allow",
+   "why": "ok"
+  },
+  {
+   "name": "a click on an element with no label is a guess, like a click at a point",
+   "action": {
+    "op": "click",
+    "app": "Notes",
+    "bundle": "com.apple.Notes",
+    "label": ""
+   },
+   "context": {
+    "appAllowed": true
+   },
+   "expect": "ask",
+   "why": "unseen-target"
+  }
+ ]
+}

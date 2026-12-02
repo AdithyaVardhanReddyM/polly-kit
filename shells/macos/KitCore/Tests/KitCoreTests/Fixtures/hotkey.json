@@ -1,0 +1,1595 @@
+{
+ "note": "Hold-to-talk cases for HotkeyState. Times are ms. Steps: flags = modifiers down now, key down/up with a key code, tick = time passes. Default config: handsFree off, second hotkey Control + Option + Space (code 49).",
+ "cases": [
+  {
+   "name": "tap 150 ms does nothing and the mic never starts",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 150,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "tap 249 ms does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 249,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hold exactly 250 ms then release",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 250,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "hold 1 s then release",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 1000,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "a tick at 250 ms starts listening before the release",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 250,
+     "tick": true
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down"
+   ]
+  },
+  {
+   "name": "a tick at 249 ms starts nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 249,
+     "tick": true
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Fn pressed first, then Control, counts from the second",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "fn"
+     ]
+    },
+    {
+     "t": 100,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 350,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "Control alone does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 2000,
+     "tick": true
+    },
+    {
+     "t": 2100,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Fn alone does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "fn"
+     ]
+    },
+    {
+     "t": 2000,
+     "tick": true
+    },
+    {
+     "t": 2100,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Control + Fn + Shift does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn",
+      "shift"
+     ]
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 900,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Control + Fn + Command does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn",
+      "command"
+     ]
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 900,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Control + Fn + Option does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn",
+      "option"
+     ]
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 900,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "Shift added while listening cancels",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control",
+      "fn",
+      "shift"
+     ]
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "Shift added while pending drops the hold",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 100,
+     "flags": [
+      "control",
+      "fn",
+      "shift"
+     ]
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "an arrow key while listening cancels",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "Esc while listening cancels",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 53
+    },
+    {
+     "t": 450,
+     "key": "up",
+     "code": 53
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "a key while pending drops the hold and the mic never starts",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 100,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 700,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "after a cancel, holding on does not start again",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 900,
+     "tick": true
+    },
+    {
+     "t": 1000,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "after a cancel, release everything and hold again works",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 500,
+     "flags": []
+    },
+    {
+     "t": 600,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 900,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop",
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "two holds in a row",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 300,
+     "flags": []
+    },
+    {
+     "t": 1000,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 1400,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop",
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "releasing only Control ends the hold",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 500,
+     "flags": [
+      "fn"
+     ]
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "releasing only Fn ends the hold",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 500,
+     "flags": [
+      "control"
+     ]
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "a key up while listening changes nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 300,
+     "key": "up",
+     "code": 123
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "a key down with no hold does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 50,
+     "key": "up",
+     "code": 123
+    },
+    {
+     "t": 100,
+     "key": "down",
+     "code": 53
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey hold 1 s",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 1010,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey exactly 250 ms",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 260,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey under 250 ms does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 259,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey with Shift does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option",
+      "shift"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 600,
+     "tick": true
+    },
+    {
+     "t": 700,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey with Fn too does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option",
+      "fn"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 600,
+     "tick": true
+    },
+    {
+     "t": 700,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey key repeats are ignored",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 300,
+     "key": "down",
+     "code": 49,
+     "repeat": true
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 49,
+     "repeat": true
+    },
+    {
+     "t": 600,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey: another key cancels",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 400,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 500,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey: another key while pending drops it",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 100,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 500,
+     "tick": true
+    },
+    {
+     "t": 600,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey: releasing Control ends it",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 500,
+     "flags": [
+      "option"
+     ]
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey: Shift added cancels",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control",
+      "option",
+      "shift"
+     ]
+    },
+    {
+     "t": 500,
+     "key": "up",
+     "code": 49
+    },
+    {
+     "t": 600,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey: the key before the modifiers does nothing",
+   "steps": [
+    {
+     "t": 0,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 10,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 600,
+     "tick": true
+    },
+    {
+     "t": 700,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey switched off",
+   "config": {
+    "handsFree": false,
+    "hotkey2": null
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 1010,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "second hotkey changed to Control + Option + K",
+   "config": {
+    "handsFree": false,
+    "hotkey2": {
+     "code": 40,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 40
+    },
+    {
+     "t": 500,
+     "key": "up",
+     "code": 40
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "second hotkey changed: the old key does nothing",
+   "config": {
+    "handsFree": false,
+    "hotkey2": {
+     "code": 40,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "option"
+     ]
+    },
+    {
+     "t": 10,
+     "key": "down",
+     "code": 49
+    },
+    {
+     "t": 500,
+     "key": "up",
+     "code": 49
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free off: three Control taps do nothing",
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free on: three Control taps start listening",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down"
+   ]
+  },
+  {
+   "name": "hands-free: two taps do nothing",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 3000,
+     "tick": true
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free: three more taps end it",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    },
+    {
+     "t": 2000,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 2080,
+     "flags": []
+    },
+    {
+     "t": 2200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 2280,
+     "flags": []
+    },
+    {
+     "t": 2400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 2480,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "hands-free: Esc cancels it",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    },
+    {
+     "t": 2000,
+     "key": "down",
+     "code": 53
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.cancel",
+    "mic.stop"
+   ]
+  },
+  {
+   "name": "hands-free: other keys do not end it",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    },
+    {
+     "t": 2000,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 2050,
+     "key": "up",
+     "code": 123
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down"
+   ]
+  },
+  {
+   "name": "hands-free: a slow press is not a tap",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 500,
+     "flags": []
+    },
+    {
+     "t": 600,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 680,
+     "flags": []
+    },
+    {
+     "t": 800,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 880,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free: taps too far apart do not count",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 900,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 980,
+     "flags": []
+    },
+    {
+     "t": 1800,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 1880,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free: a key between taps resets the count",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 300,
+     "key": "down",
+     "code": 123
+    },
+    {
+     "t": 310,
+     "key": "up",
+     "code": 123
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free: Control with Shift is not a tap",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 40,
+     "flags": [
+      "control",
+      "shift"
+     ]
+    },
+    {
+     "t": 80,
+     "flags": []
+    },
+    {
+     "t": 200,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 280,
+     "flags": []
+    },
+    {
+     "t": 400,
+     "flags": [
+      "control"
+     ]
+    },
+    {
+     "t": 480,
+     "flags": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hands-free: a Control + Fn hold still works",
+   "config": {
+    "handsFree": true,
+    "hotkey2": {
+     "code": 49,
+     "flags": [
+      "control",
+      "option"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "t": 0,
+     "flags": [
+      "control",
+      "fn"
+     ]
+    },
+    {
+     "t": 500,
+     "flags": []
+    }
+   ],
+   "expect": [
+    "mic.start",
+    "ptt.down",
+    "ptt.up",
+    "mic.stop"
+   ]
+  }
+ ]
+}

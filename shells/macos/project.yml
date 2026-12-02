@@ -1,0 +1,70 @@
+# XcodeGen spec. Run `xcodegen generate` here to make PollyKit.xcodeproj (git-ignored).
+# Edit this file, never the generated project.
+name: PollyKit
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    # Signed to run locally (ad hoc) until you set your team: then use CODE_SIGN_STYLE Automatic,
+    # your DEVELOPMENT_TEAM, and remove CODE_SIGN_IDENTITY.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  # The same sources as the KitCore Swift package (`swift test` in KitCore/), built here as a
+  # framework so the app build needs no package resolution.
+  KitCore:
+    type: framework
+    platform: macOS
+    sources:
+      - path: KitCore/Sources/KitCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.polly-kit.app.kitcore
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+
+  PollyKit:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Server
+      - path: Web
+      - path: Features
+    dependencies:
+      - target: KitCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.polly-kit.app
+        PRODUCT_NAME: PollyKit
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Support/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Support/App.entitlements
+        # Not sandboxed: the app spawns the server, which spawns agent CLIs.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        Debug:
+          # Lets a Debug build find the repo and run the server from source.
+          APP_REPO_ROOT: $(SRCROOT)/../..
+        Release:
+          APP_REPO_ROOT: ""
+
+schemes:
+  PollyKit:
+    build:
+      targets:
+        PollyKit: all
+    run:
+      config: Debug
+    archive:
+      config: Release
