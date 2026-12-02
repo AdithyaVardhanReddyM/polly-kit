@@ -4,19 +4,45 @@
   <meta charset="utf-8">
   <title>Starting</title>
   <style>
-    body { font: 15px/1.5 -apple-system, system-ui, sans-serif; margin: 0; height: 100vh;
-           display: grid; place-items: center; color: #57606a; background: #fafafa; }
-    #msg { max-width: 520px; text-align: center; white-space: pre-wrap; }
+    /* The shell's first frame, shown until the server is up. Colours match apps/web's tokens. */
+    body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; margin: 0; height: 100vh;
+           display: grid; place-items: center; color: #6b6880; background: #f5f5f7; -webkit-font-smoothing: antialiased; }
+    main { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 520px; text-align: center; }
+    .mark { width: 72px; height: 72px; border-radius: 20px; background: #fff; border: 1px solid #e4e2ea;
+            box-shadow: 0 12px 32px rgb(22 20 31 / .09); display: grid; place-items: center; }
+    canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+    #msg { white-space: pre-wrap; }
+    .error #msg { color: #b9382f; font-weight: 500; }
+    @media (prefers-reduced-motion: no-preference) { .mark { animation: breathe 1.6s ease-in-out infinite; } }
+    @keyframes breathe { 50% { transform: scale(.96); } }
   </style>
 </head>
 <body>
-  <div id="msg">Starting the app server…</div>
+  <main>
+    <div class="mark"><canvas id="mk" width="20" height="20" aria-hidden="true"></canvas></div>
+    <div id="msg">Starting the app server…</div>
+  </main>
   <script>
+    // The app's mark: a dithered diamond in the spectrum (apps/web/src/ui/dither.ts).
+    (() => {
+      const B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+      const th = (x, y) => (B[y & 3][x & 3] + 0.5) / 16;
+      const stops = [[124, 92, 255], [190, 75, 219], [236, 72, 153], [251, 113, 92], [251, 191, 36]];
+      const along = (t) => { const x = Math.max(0, Math.min(0.9999, t)) * (stops.length - 1); const i = Math.floor(x), f = x - i; return stops[i].map((a, k) => a + (stops[i + 1][k] - a) * f); };
+      const n = 20, c = (n - 1) / 2, g = document.getElementById("mk").getContext("2d"), im = g.createImageData(n, n);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const d = (Math.abs(x - c) + Math.abs(y - c)) / (n / 2);
+        if (d > 1) continue;
+        const e = d > 0.86 ? 1 - (d - 0.86) / 0.14 : 1;
+        if (e <= th(Math.floor(Math.abs(x - c)), Math.floor(Math.abs(y - c)))) continue;
+        im.data.set([...along((x + y) / (2 * (n - 1))), 255], (y * n + x) * 4);
+      }
+      g.putImageData(im, 0, 0);
+    })();
     // The shell calls this when the server fails to start.
     window.__showError = (text) => {
-      const el = document.getElementById("msg");
-      el.style.color = "#1f2328";
-      el.textContent = "The app server did not start.\n\n" + text;
+      document.body.classList.add("error");
+      document.getElementById("msg").textContent = "The app server did not start.\n\n" + text;
     };
   </script>
 </body>

@@ -1,10 +1,11 @@
-// `?surface=notch`: the macOS shell's notch panel. Closed, it is a small bar under the notch;
-// open, a compact chat on the newest conversation. The background stays transparent, and the
+// `?surface=notch`: the macOS shell's notch panel. Closed, it is a small ink bar that grows out of
+// the hardware notch; open, a compact light chat on the newest conversation. The background stays transparent, and the
 // page tells the shell which parts take clicks (`panel.hitRects`, shells/macos/docs/bridge.md).
 
 import type { ConfigOption, Conversation } from "@polly-kit/agui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chat } from "../chat/Chat.tsx";
+import { DitherMark } from "../ui/Dither.tsx";
 
 interface ShellBridge {
   postMessage(message: unknown): void;
@@ -61,8 +62,9 @@ export function Notch({ conversation, onActivity, onOptions }: Props) {
             <Chat key={conversation.id} conversation={conversation} onActivity={onActivity} onOptions={onOptions} />
           </>
         ) : (
-          <button type="button" className="pk-notch-open" onClick={() => toggle(true)} disabled={!conversation}>
-            {conversation?.state === "needs_you" ? "The agent needs you" : conversation?.state === "stuck" ? "The agent stopped with an error" : "Ask the agent"}
+          <button type="button" className="pk-notch-open" onClick={() => toggle(true)} disabled={!conversation} data-state={conversation?.state}>
+            <DitherMark size={16} live={conversation?.state === "working"} />
+            <span>{conversation?.state === "needs_you" ? "The agent needs you" : conversation?.state === "working" ? "Working" : conversation?.state === "stuck" ? "Stopped with an error" : "Ask the agent"}</span>
           </button>
         )}
       </div>

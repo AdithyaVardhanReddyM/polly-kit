@@ -1,0 +1,16 @@
+name: Feature or capability request
+description: A new capability, provider, agent CLI or template improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you want to build
+      description: The app you're making and what's missing for it.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: Suggested shape
+      description: For a provider, the capability it belongs to. For a new capability, its stand-in and the tools the agent gets.

@@ -8,6 +8,8 @@ import type { CapabilitySlot, CapabilityUi } from "./capability-ui.ts";
 const modules = import.meta.glob<{ ui: CapabilityUi }>("../../../../capabilities/*/ui/index.ts");
 
 export const appName = config.name;
+export const appTagline = config.tagline ?? "";
+export const appStarters = config.starters ?? [];
 
 /** Filled by `loadSlots()` before the app renders. */
 export const slots: CapabilitySlot[] = [];

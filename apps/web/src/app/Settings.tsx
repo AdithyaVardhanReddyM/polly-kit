@@ -4,20 +4,12 @@
 
 import type { ConfigOption, Conversation } from "@polly-kit/agui";
 import { useCallback, useEffect, useState } from "react";
+import { HarnessLogo, harnessName } from "../ui/HarnessLogo.tsx";
+import { IconCheck } from "../ui/icons.tsx";
+import type { HarnessStatus } from "./App.tsx";
 import { api, capApi } from "./api.ts";
+import { HOTKEYS, keysOf } from "./hotkeys.ts";
 import { slots } from "./slots.ts";
-
-interface HarnessStatus {
-  id: string;
-  name: string;
-  installed: boolean;
-  path?: string;
-  command: string[];
-  install: string;
-  signIn: string;
-  keyEnv: string[];
-  isDefault: boolean;
-}
 
 interface KeyState {
   name: string;
@@ -38,6 +30,8 @@ interface SettingsView {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** Ask before every app action that changes something, not only the risky ones. */
+  askWrites?: boolean;
   capabilities: CapabilitySettings[];
 }
 
@@ -47,9 +41,19 @@ interface Props {
   conversation: Conversation | null;
   options: ConfigOption[];
   onOptions(options: ConfigOption[]): void;
+  /** Settings changed what the rest of the app shows (the default agent). */
+  onChanged?(): void;
 }
 
-export function Settings({ conversation, options, onOptions }: Props) {
+const SECTIONS = [
+  { id: "set-agent", name: "Agent" },
+  { id: "set-model", name: "Model and effort" },
+  { id: "set-safety", name: "Safety" },
+  { id: "set-keys", name: "Capabilities and keys" },
+  { id: "set-keyboard", name: "Keyboard" },
+];
+
+export function Settings({ conversation, options, onOptions, onChanged }: Props) {
   const [view, setView] = useState<SettingsView | null>(null);
   const [harnesses, setHarnesses] = useState<HarnessStatus[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +75,7 @@ export function Settings({ conversation, options, onOptions }: Props) {
       setView(await api<SettingsView>("/api/settings", { method: "PUT", body: JSON.stringify(patch) }));
       setHarnesses(await api<HarnessStatus[]>("/api/harnesses"));
       setError(null);
+      onChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -82,6 +87,17 @@ export function Settings({ conversation, options, onOptions }: Props) {
         <h1>Settings</h1>
       </header>
       <div className="pk-scroll">
+        <div className="pk-settings-layout">
+        <nav className="pk-settings-nav" aria-label="Settings sections">
+          {SECTIONS.map((sec) => (
+            <a key={sec.id} href={`#${sec.id}`} onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(sec.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}>
+              {sec.name}
+            </a>
+          ))}
+        </nav>
         <div className="pk-settings-body">
           {error && (
             <div className="pk-error" role="alert">
@@ -91,7 +107,7 @@ export function Settings({ conversation, options, onOptions }: Props) {
           <section className="pk-card" aria-labelledby="set-agent">
             <h2 id="set-agent">Agent</h2>
             <p className="pk-muted">New chats use this agent. It runs on this computer with its own sign-in; the app never sees your account.</p>
-            <ul className="pk-rows">
+            <ul className="pk-agent-list">
               {(harnesses ?? []).map((h) => (
                 <AgentRow key={h.id} h={h} chosen={view?.harness === h.id} onChoose={() => void save({ harness: h.id })} />
               ))}
@@ -99,6 +115,27 @@ export function Settings({ conversation, options, onOptions }: Props) {
           </section>
 
           <ModelAndEffort conversation={conversation} options={options} onOptions={onOptions} view={view} save={save} />
+
+          <section className="pk-card" aria-labelledby="set-safety">
+            <h2 id="set-safety">Safety</h2>
+            <p className="pk-muted">
+              The agent always asks before risky actions: placing a call, sending, paying, deleting. The agent CLI asks before its own file edits and commands, by its own rules.
+            </p>
+            <label className="pk-switch-row">
+              <span>
+                <strong>Ask before every change</strong>
+                <span className="pk-muted">Also ask before app actions that only change something small, like a memory note or a click in the browser.</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="pk-switch"
+                checked={!!view?.askWrites}
+                disabled={!view || view.askWrites === undefined}
+                onChange={(e) => void save({ askWrites: e.target.checked })}
+              />
+            </label>
+          </section>
 
           <section className="pk-card" aria-labelledby="set-keys">
             <h2 id="set-keys">Capabilities and keys</h2>
@@ -114,6 +151,25 @@ export function Settings({ conversation, options, onOptions }: Props) {
               </p>
             )}
           </section>
+
+          <section className="pk-card" aria-labelledby="set-keyboard">
+            <h2 id="set-keyboard">Keyboard</h2>
+            <ul className="pk-keys-list">
+              {HOTKEYS.map((h) => (
+                <li key={h.id}>
+                  <span>{h.label}</span>
+                  <span className="pk-kbd-group">
+                    {keysOf(h).map((k) => (
+                      <kbd key={k} className="pk-kbd">
+                        {k}
+                      </kbd>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
         </div>
       </div>
     </main>
@@ -121,26 +177,41 @@ export function Settings({ conversation, options, onOptions }: Props) {
 }
 
 function AgentRow({ h, chosen, onChoose }: { h: HarnessStatus; chosen: boolean; onChoose(): void }) {
-  const name = h.id === "fake" ? "Practice agent" : h.name;
+  const name = h.id === "fake" ? harnessName("fake") : h.name;
   return (
-    <li className="pk-row" data-chosen={chosen || undefined}>
-      <label className="pk-row-main">
-        <input type="radio" name="harness" checked={chosen} disabled={!h.installed} onChange={onChoose} />
-        <span className="pk-row-title">{name}</span>
-        {h.id === "fake" && <span className="pk-muted">Scripted replies, no model. For trying the app.</span>}
+    <li className="pk-agent-row" data-chosen={chosen || undefined} data-missing={!h.installed || undefined}>
+      <label className="pk-agent-main">
+        <input type="radio" name="harness" className="pk-visually-hidden" checked={chosen} disabled={!h.installed} onChange={onChoose} />
+        <span className="pk-agent-logo">
+          <HarnessLogo id={h.id} name={name} size={28} />
+        </span>
+        <span className="pk-agent-text">
+          <span className="pk-agent-name">
+            {name}
+            {h.id === "kiro" && <span className="pk-tag is-accent">Recommended</span>}
+          </span>
+          <span className="pk-agent-note" title={h.installed ? h.signIn : h.install}>
+            {h.id === "fake" ? (
+              "Scripted turns, no model, nothing leaves this computer. For trying the app."
+            ) : h.installed ? (
+              h.signIn ? (
+                <>
+                  Installed. Sign in once with <code>{h.signIn}</code>
+                </>
+              ) : (
+                "Installed."
+              )
+            ) : (
+              <>
+                Not installed. <code>{h.install}</code>
+              </>
+            )}
+          </span>
+        </span>
+        <span className="pk-agent-pick" aria-hidden>
+          {chosen ? <IconCheck size={14} /> : null}
+        </span>
       </label>
-      {h.installed
-        ? h.signIn && (
-            <span className="pk-muted pk-row-note">
-              Sign in once with <code>{h.signIn}</code>
-            </span>
-          )
-        : (
-            <span className="pk-row-note">
-              <span className="pk-muted">Not installed. Install with </span>
-              <code>{h.install}</code>
-            </span>
-          )}
     </li>
   );
 }

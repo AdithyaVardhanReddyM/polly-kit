@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in the template is broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Please check the stand-in first (APP_STANDINS=1): if the bug only shows with a real provider, say which one.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web UI (apps/web)
+        - Server (apps/server)
+        - ACP / harnesses (packages/acp)
+        - AG-UI mapping (packages/agui)
+        - App tools and the gate (packages/app-tools)
+        - A capability (capabilities/*)
+        - Desktop shell (Tauri)
+        - macOS shell (SwiftUI)
+        - Kiro setup (.kiro, powers)
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Agent
+      options: [Practice agent, Kiro CLI, Claude Code, Codex, Cursor CLI, Gemini CLI, OpenCode, Goose, Not relevant]
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node and pnpm versions
+      placeholder: macOS 26.1, Node 24.11, pnpm 12.25.1
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server output, or an ACP wire tap (APP_ACP_TAP=1). Remove keys first.
+      render: shell

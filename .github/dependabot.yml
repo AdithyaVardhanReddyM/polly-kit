@@ -1,0 +1,11 @@
+# GitHub Actions only, monthly and grouped. npm packages are pinned on purpose and bumped by hand
+# (pnpm's minimumReleaseAge applies); see CONTRIBUTING.md.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

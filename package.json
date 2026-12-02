@@ -8,9 +8,14 @@
   },
   "scripts": {
     "dev": "tsx scripts/dev.ts",
+    "dev:practice": "tsx scripts/dev.ts --practice",
+    "start": "pnpm --filter @polly-kit/web build && pnpm --filter @polly-kit/server start",
     "build": "pnpm -r build",
     "test": "vitest --run",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "check": "pnpm typecheck && pnpm test && node --test .kiro/hooks/scripts/app-hooks.test.mjs",
+    "media": "pnpm --filter @polly-kit/web exec tsx scripts/media.ts",
+    "diagrams": "tsx scripts/diagrams.ts"
   },
   "devDependencies": {
     "@polly-kit/capability-kit": "workspace:*",

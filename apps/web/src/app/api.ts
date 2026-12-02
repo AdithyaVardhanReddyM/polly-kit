@@ -1,5 +1,6 @@
 // Calls to the app's own server. The token comes from `?token=` on first load (shells open the
-// page that way) and is kept for this tab only; in dev the Vite proxy adds it instead.
+// page that way) and is kept for this tab only; in dev the Vite dev server puts it in a
+// <meta name="app-token"> tag instead (vite.config.ts). The proxy itself adds nothing.
 
 import type { CapApi } from "@polly-kit/capability-kit";
 
@@ -13,8 +14,10 @@ function readToken(): string | null {
     sessionStorage.setItem(KEY, given);
     url.searchParams.delete("token");
     window.history.replaceState(null, "", url);
+    return given;
   }
-  return sessionStorage.getItem(KEY);
+  const dev = document.querySelector<HTMLMetaElement>('meta[name="app-token"]')?.content;
+  return dev || sessionStorage.getItem(KEY);
 }
 
 export const token = readToken();

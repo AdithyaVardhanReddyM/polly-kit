@@ -1,5 +1,5 @@
-// A small Markdown reader for replies: paragraphs, lists, headings, fenced code, inline code,
-// bold, italics and links. It builds React elements, so agent text never becomes markup; an
+// A small Markdown reader for replies: paragraphs, lists, headings, quotes, tables, fenced code,
+// inline code, bold, italics and links. It builds React elements, so agent text never becomes markup; an
 // ```html fence can be previewed only inside the sandboxed frame.
 
 import { type ReactNode, useState } from "react";
@@ -9,7 +9,18 @@ export type MdBlock =
   | { kind: "p"; text: string }
   | { kind: "h"; level: number; text: string }
   | { kind: "ul" | "ol"; items: string[] }
-  | { kind: "code"; lang: string; text: string };
+  | { kind: "code"; lang: string; text: string }
+  | { kind: "quote"; text: string }
+  | { kind: "table"; head: string[]; rows: string[][] };
+
+const cells = (line: string): string[] =>
+  line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+const isRule = (line: string | undefined): boolean => !!line && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
 
 /** Splits text into blocks. Pure. */
 export function parseMarkdown(src: string): MdBlock[] {
@@ -28,6 +39,23 @@ export function parseMarkdown(src: string): MdBlock[] {
       const body: string[] = [];
       for (i++; i < lines.length && !/^```\s*$/.test(lines[i]!); i++) body.push(lines[i]!);
       out.push({ kind: "code", lang: fence[1] ?? "", text: body.join("\n") });
+      continue;
+    }
+    if (line.trim().startsWith("|") && isRule(lines[i + 1])) {
+      flush();
+      const head = cells(line);
+      const rows: string[][] = [];
+      for (i += 2; i < lines.length && lines[i]!.trim().startsWith("|"); i++) rows.push(cells(lines[i]!));
+      i--;
+      out.push({ kind: "table", head, rows });
+      continue;
+    }
+    const quote = /^\s*>\s?(.*)$/.exec(line);
+    if (quote) {
+      flush();
+      const last = out[out.length - 1];
+      if (last && last.kind === "quote") last.text += `\n${quote[1]}`;
+      else out.push({ kind: "quote", text: quote[1] ?? "" });
       continue;
     }
     const heading = /^(#{1,4})\s+(.+)$/.exec(line);
@@ -76,19 +104,28 @@ function inline(text: string): ReactNode[] {
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const [preview, setPreview] = useState(false);
+  const [copied, setCopied] = useState(false);
   const html = lang === "html";
+  const copy = () =>
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    });
   return (
     <figure className="pk-code">
-      {(lang || html) && (
-        <figcaption>
-          <span>{lang}</span>
+      <figcaption>
+        <span>{lang || "text"}</span>
+        <span className="pk-code-actions">
           {html && (
             <button type="button" className="pk-link" onClick={() => setPreview(!preview)}>
               {preview ? "Show code" : "Preview"}
             </button>
           )}
-        </figcaption>
-      )}
+          <button type="button" className="pk-link" onClick={copy}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </span>
+      </figcaption>
       {preview ? <AgentHtml html={text} /> : <pre>{text}</pre>}
     </figure>
   );
@@ -121,6 +158,31 @@ export function Markdown({ text }: { text: string }) {
             );
           case "code":
             return <CodeBlock key={i} lang={b.lang} text={b.text} />;
+          case "quote":
+            return <blockquote key={i}>{inline(b.text)}</blockquote>;
+          case "table":
+            return (
+              <div key={i} className="pk-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      {b.head.map((h, k) => (
+                        <th key={k}>{inline(h)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((r, k) => (
+                      <tr key={k}>
+                        {b.head.map((_, c) => (
+                          <td key={c}>{inline(r[c] ?? "")}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
         }
       })}
     </div>
