@@ -59,6 +59,8 @@ export class AcpSource implements EventSource {
   private readonly skipNeedsYou = new Set<string>();
   /** Tool steps that are app tool calls: step id -> "app_<name>". */
   private readonly appSteps = new Map<string, string>();
+  /** The session's own stop reason per conversation, handed back to the hub. */
+  private readonly lastStop = new Map<string, string>();
 
   constructor(private readonly opts: AcpSourceOptions) {}
 
@@ -79,6 +81,7 @@ export class AcpSource implements EventSource {
 
   /** Runner events as the hub wants them: the hub sends the user message and turn edges itself. */
   private forward(id: string, e: SessionEvent): void {
+    if (e.type === "turn.end") this.lastStop.set(id, e.stopReason);
     if (e.type === "turn.start" || e.type === "turn.end") return;
     if (e.type === "item") {
       const item = e.item;
@@ -158,9 +161,11 @@ export class AcpSource implements EventSource {
     return [...this.waiting.values()].some((w) => w.approval.conversationId === conversationId);
   }
 
-  async prompt(id: string, text: string): Promise<void> {
+  async prompt(id: string, text: string): Promise<string | undefined> {
+    this.lastStop.delete(id);
     const setup = await this.opts.setup(id);
     await this.runner(id).send(text, setup);
+    return this.lastStop.get(id);
   }
 
   cancel(id: string): void {
