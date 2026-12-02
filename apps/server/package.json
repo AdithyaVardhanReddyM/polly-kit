@@ -1,0 +1,22 @@
+{
+  "name": "@polly-kit/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@ag-ui/core": "1.0.5",
+    "@copilotkit/runtime": "1.91.0",
+    "@hono/node-server": "2.1.11",
+    "@polly-kit/agui": "workspace:*",
+    "hono": "4.13.23",
+    "rxjs": "7.8.1",
+    "zod": "3.25.76"
+  }
+}
