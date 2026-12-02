@@ -3,5 +3,7 @@ packages:
   - packages/*
   - capabilities/*
   - tools/*
+minimumReleaseAgeExclude:
+  - '@daytona/sdk@2.5.0'
 onlyBuiltDependencies:
   - esbuild

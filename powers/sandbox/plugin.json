@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-sandbox",
+  "version": "0.1.0",
+  "description": "Give the app's agent a cloud sandbox per conversation: one adapter over Daytona, E2B and exe.dev with an in-memory stand-in, sandbox_run / sandbox_read_file / sandbox_write_file tools whose output is marked as data, install-scoped labels for cleanup, and no app key ever inside a sandbox.",
+  "license": "MIT",
+  "keywords": ["sandbox", "daytona", "e2b", "exe.dev", "cloud sandbox", "agent tools", "code execution", "polly-kit"]
+}
