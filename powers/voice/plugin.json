@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-voice",
+  "version": "0.1.0",
+  "description": "Push-to-talk voice for a polly-kit app: one realtime session held on the server (Gemini Live or OpenAI Realtime, a scripted stand-in by default), 16 kHz PCM up and 24 kHz PCM down over the app's own WebSocket, and a voice model that only talks while the harness does the work.",
+  "author": { "name": "polly-kit contributors" },
+  "license": "MIT",
+  "keywords": ["voice", "push-to-talk", "realtime", "gemini live", "openai realtime", "pcm", "audioworklet", "websocket", "polly-kit"]
+}
