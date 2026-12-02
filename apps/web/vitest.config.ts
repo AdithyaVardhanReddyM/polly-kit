@@ -1,2 +1,4 @@
-import { defineConfig } from "vitest/config";
-export default defineConfig({ test: { name: "web", include: ["test/**/*.test.ts", "test/**/*.test.tsx"] } });
+import { defineProject, mergeConfig } from "vitest/config";
+import shared from "../../vitest.shared.ts";
+
+export default mergeConfig(shared, defineProject({ test: { name: "web", include: ["test/**/*.test.ts", "test/**/*.test.tsx"] } }));
