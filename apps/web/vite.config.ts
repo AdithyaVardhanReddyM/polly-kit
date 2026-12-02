@@ -7,18 +7,16 @@ import { defineConfig } from "vite";
 const server = process.env.APP_SERVER_URL ?? `http://127.0.0.1:${process.env.APP_PORT ?? 8787}`;
 const token = process.env.APP_TOKEN;
 
+const proxy = { target: server, changeOrigin: false, ws: true, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
+
 export default defineConfig({
   plugins: [react()],
+  // Capability UI lives in capabilities/*/ui and imports React from there: one copy only.
+  resolve: { dedupe: ["react", "react-dom"] },
   server: {
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: {
-      "/api": {
-        target: server,
-        changeOrigin: false,
-        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-      },
-    },
+    proxy: { "/api": proxy, "/cap": proxy },
   },
 });

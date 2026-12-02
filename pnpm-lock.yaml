@@ -264,6 +264,9 @@ importers:
       '@polly-kit/agui':
         specifier: workspace:*
         version: link:../../packages/agui
+      '@polly-kit/capability-kit':
+        specifier: workspace:*
+        version: link:../../packages/capability-kit
       react:
         specifier: 19.3.1
         version: 19.3.1

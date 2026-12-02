@@ -16,7 +16,7 @@ import {
 } from "@polly-kit/agui";
 import type { Message } from "@ag-ui/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api } from "../app/api.ts";
+import { api, eventsSocket } from "../app/api.ts";
 import { reportState } from "../app/devHook.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
@@ -84,8 +84,18 @@ export function Chat({ conversation, onActivity, onOptions }: Props) {
     return () => sub.unsubscribe();
   }, [agent, id, onActivity, onOptions]);
 
-  // A turn this page did not start (opened mid-turn): follow it from the store until it ends.
-  // shortcut: polling; switch to the /api/events socket once the server has it.
+  // A turn this page did not start (a voice message, another window): the events socket says it
+  // began, then the store is followed until it ends.
+  useEffect(() => {
+    const ws = eventsSocket();
+    ws.onmessage = (m) => {
+      const e = JSON.parse(String(m.data)) as { type: string; conversationId?: string };
+      if (e.conversationId === id && e.type === "turn.start" && !agent.isRunning) setServerBusy(true);
+    };
+    return () => ws.close();
+  }, [agent, id]);
+
+  // shortcut: following a turn polls the store every 1.5 s; stream it from the socket if that is too slow.
   useEffect(() => {
     if (!serverBusy || agent.isRunning) return;
     const t = setInterval(() => {

@@ -1,7 +1,7 @@
 // Calls to the app's own server. The token comes from `?token=` on first load (shells open the
 // page that way) and is kept for this tab only; in dev the Vite proxy adds it instead.
 
-import type { CapApi } from "./capability-ui.ts";
+import type { CapApi } from "@polly-kit/capability-kit";
 
 const KEY = "pk-token";
 
@@ -32,16 +32,31 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   return (res.status === 204 || res.status === 202 ? undefined : await res.json()) as T;
 }
 
-export function capApi(id: string): CapApi {
+function socket(path: string): WebSocket {
+  const url = new URL(path, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  if (token) url.searchParams.set("token", token);
+  return new WebSocket(url);
+}
+
+const apis = new Map<string, CapApi>();
+
+/** The handle capability UI gets on its routes, one per capability (stable, so effects that
+ * depend on it do not re-run). In Settings it can also save keys. */
+export function capApi(id: string, inSettings = false): CapApi {
+  const cacheKey = `${id}${inSettings ? ":settings" : ""}`;
+  const known = apis.get(cacheKey);
+  if (known) return known;
   const base = `/cap/${id}`;
-  return {
+  const made: CapApi = {
     base,
     fetch: (path, init = {}) => fetch(`${base}${path}`, { ...init, headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) } }),
-    ws: (path) => {
-      const url = new URL(`${base}${path}`, window.location.href);
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      if (token) url.searchParams.set("token", token);
-      return new WebSocket(url);
-    },
+    ws: (path) => socket(`${base}${path}`),
+    ...(inSettings ? { saveKeys: async (keys: Record<string, string | null>) => void (await api("/api/settings", { method: "PUT", body: JSON.stringify({ keys }) })) } : {}),
   };
+  apis.set(cacheKey, made);
+  return made;
 }
+
+/** Every conversation's events (`/api/events`). */
+export const eventsSocket = (): WebSocket => socket("/api/events");

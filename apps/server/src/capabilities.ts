@@ -76,7 +76,7 @@ export class CapabilityHost {
     try {
       const picked = await pickProvider(
         m,
-        { dataDir: `${this.opts.dataDir}/${id}`, installId: this.opts.installId },
+        { dataDir: this.opts.dataDir, installId: this.opts.installId },
         (name) => this.opts.settings.key(name),
         this.opts.settings.provider(id),
         this.opts.env,

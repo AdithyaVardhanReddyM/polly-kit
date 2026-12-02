@@ -7,7 +7,7 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --filter @polly-kit/server --filter @polly-kit/web dev",
+    "dev": "tsx scripts/dev.ts",
     "build": "pnpm -r build",
     "test": "vitest --run",
     "typecheck": "pnpm -r typecheck"
