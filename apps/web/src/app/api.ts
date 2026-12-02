@@ -6,6 +6,7 @@ import type { CapApi } from "@polly-kit/capability-kit";
 const KEY = "pk-token";
 
 function readToken(): string | null {
+  if (typeof window === "undefined") return null; // tests run without a page
   const url = new URL(window.location.href);
   const given = url.searchParams.get("token");
   if (given) {

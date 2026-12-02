@@ -230,6 +230,8 @@ export async function createRuntime(opts: RuntimeOptions) {
     settingsView,
     updateSettings,
     setOption,
+    /** What a conversation's next turn runs on (probes and tests). */
+    setup,
     setBaseUrl(url: string) {
       baseUrl = url;
     },
