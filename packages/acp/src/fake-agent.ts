@@ -19,12 +19,16 @@
 //   crash          says a word, then the process exits mid-turn
 //   slow           replies after 30 s; stops early on cancel
 //   hang           ignores cancel (for the kill-after-grace path)
+//   apptool <name> [json]  asks permission for `mcp__app__<name>`, then calls that tool on the
+//                  stdio MCP server named "app" from session/new and replies with its text
 // It offers `model` (fast-1, deep-2) and `effort` (low, medium, high) config options and two
 // session modes (plan, build), like real harnesses do.
 
 import { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 export { fakeAgentCommand } from "./fake-agent-command.ts";
 
@@ -39,6 +43,7 @@ function main(): void {
   let effort = "medium";
   let mode = "build";
   const cancelled = new Set<string>();
+  const servers = new Map<string, acp.McpServer[]>();
   let n = 0;
 
   const options = (): acp.SessionConfigOption[] => [
@@ -55,8 +60,9 @@ function main(): void {
       agentInfo: { name: "fake-agent", title: "Fake agent", version: "1.0.0" },
       authMethods: [],
     }))
-    .onRequest(acp.methods.agent.session.new, () => {
+    .onRequest(acp.methods.agent.session.new, (ctx) => {
       n += 1;
+      servers.set(`fake-${process.pid}-${n}`, ctx.params.mcpServers ?? []);
       return {
         sessionId: `fake-${process.pid}-${n}`,
         configOptions: options(),
@@ -188,6 +194,37 @@ function main(): void {
           }
           await say("Finally done.");
           break;
+        case "apptool": {
+          const [name = "", ...json] = arg.split(" ");
+          const title = `mcp__app__${name}`;
+          const id = tid();
+          let input: Record<string, unknown> = {};
+          try {
+            input = json.length ? (JSON.parse(json.join(" ")) as Record<string, unknown>) : {};
+          } catch {
+            await say("The tool input is not JSON.");
+            break;
+          }
+          await update({ sessionUpdate: "tool_call", toolCallId: id, title, kind: "other", status: "pending", rawInput: input });
+          const answer = await client.request(acp.methods.client.session.requestPermission, {
+            sessionId,
+            toolCall: { toolCallId: id, title, kind: "other", rawInput: input },
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "reject", name: "Reject", kind: "reject_once" },
+            ],
+          });
+          if (answer.outcome.outcome === "cancelled" || answer.outcome.optionId === "reject") {
+            await update({ sessionUpdate: "tool_call_update", toolCallId: id, status: "failed" });
+            await say(`Did not call ${name}.`);
+            break;
+          }
+          await update({ sessionUpdate: "tool_call_update", toolCallId: id, status: "in_progress" });
+          const text = await callAppTool(servers.get(sessionId) ?? [], name, input);
+          await update({ sessionUpdate: "tool_call_update", toolCallId: id, status: text.ok ? "completed" : "failed", content: [{ type: "content", content: { type: "text", text: text.text } }] });
+          await say(text.ok ? `${name} said: ${text.text}` : `${name} failed: ${text.text}`);
+          break;
+        }
         case "hang":
           await say("Not stopping.");
           await new Promise(() => {});
@@ -201,6 +238,25 @@ function main(): void {
   const conn = app.connect(acp.ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>));
   void conn.closed.then(() => process.exit(0));
   process.stderr.write("fake-agent ready\n");
+}
+
+/** Calls one tool on the session's stdio MCP server named "app", like a real harness would. */
+async function callAppTool(servers: acp.McpServer[], name: string, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
+  const entry = servers.find((s): s is acp.McpServerStdio => s.name === "app" && "command" in s);
+  if (!entry) return { ok: false, text: "no app MCP server in session/new" };
+  const env: Record<string, string> = { PATH: process.env.PATH ?? "" };
+  for (const e of entry.env ?? []) env[e.name] = e.value;
+  const mcp = new Client({ name: "fake-agent", version: "1.0.0" });
+  try {
+    await mcp.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env, stderr: "ignore" }));
+    const r = await mcp.callTool({ name, arguments: input });
+    const text = (r.content as { type: string; text?: string }[]).map((c) => c.text ?? "").join("\n");
+    return { ok: !r.isError, text };
+  } catch (e) {
+    return { ok: false, text: e instanceof Error ? e.message : String(e) };
+  } finally {
+    await mcp.close().catch(() => {});
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
