@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Starting</title>
+  <style>
+    body { font: 15px/1.5 -apple-system, system-ui, sans-serif; margin: 0; height: 100vh;
+           display: grid; place-items: center; color: #57606a; background: #fafafa; }
+    #msg { max-width: 520px; text-align: center; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="msg">Starting the app server…</div>
+  <script>
+    // The shell calls this when the server fails to start.
+    window.__showError = (text) => {
+      const el = document.getElementById("msg");
+      el.style.color = "#1f2328";
+      el.textContent = "The app server did not start.\n\n" + text;
+    };
+  </script>
+</body>
+</html>

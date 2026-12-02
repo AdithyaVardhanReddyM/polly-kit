@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-desktop",
+  "version": "0.1.0",
+  "description": "Work on the polly-kit desktop shell (Tauri v2): setup, the app server as a sidecar with a per-launch token, tray, the push-to-talk hotkey, file pick, microphone access per OS, packing the server into a Node single executable, and signing notes for macOS, Windows and Linux.",
+  "author": {
+    "name": "AdithyaVardhanReddyM",
+    "url": "https://github.com/AdithyaVardhanReddyM"
+  },
+  "license": "MIT",
+  "keywords": [
+    "tauri",
+    "tauri v2",
+    "desktop shell",
+    "sidecar",
+    "node sea",
+    "single executable",
+    "tray icon",
+    "global shortcut",
+    "push to talk",
+    "microphone",
+    "code signing",
+    "notarization"
+  ]
+}

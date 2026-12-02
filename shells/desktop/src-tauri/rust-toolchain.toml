@@ -1,0 +1,4 @@
+# The Tauri plugins need Rust 1.94 or newer.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
