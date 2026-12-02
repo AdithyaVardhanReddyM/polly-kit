@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-integrations",
+  "version": "0.1.0",
+  "description": "The integrations capability of a polly-kit app: outside apps (mail, notes, calendars, chat, code hosts) through a Composio session per user, with every action classed read, write or ask, grants per conversation or always in a JSON file read fresh on each call, Connect and Allow cards, and a stand-in with fake apps so the full path runs with no key and no network.",
+  "author": {
+    "name": "polly-kit contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "polly-kit integrations",
+    "composio",
+    "app integrations",
+    "tool router",
+    "connect link",
+    "oauth apps",
+    "action approval",
+    "grants",
+    "app_run",
+    "capabilities/integrations"
+  ]
+}
