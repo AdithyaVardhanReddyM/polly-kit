@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "polly-kit-memory",
+  "version": "0.1.0",
+  "description": "The memory capability of a polly-kit app: plain markdown file memory a person can edit (the default and its own stand-in), Mem0 and Zep behind the same adapter, and Glen's team memory for coding agents as a remote MCP server on the harness session. How the adapter works, its traps, how to add a provider and how to test it with no key and no network.",
+  "author": {
+    "name": "polly-kit contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "polly-kit memory",
+    "agent memory",
+    "file memory",
+    "markdown memory",
+    "remember",
+    "recall",
+    "journal",
+    "mem0",
+    "zep",
+    "glen",
+    "memory provider",
+    "capabilities/memory"
+  ]
+}
